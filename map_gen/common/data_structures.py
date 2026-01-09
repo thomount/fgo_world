@@ -154,10 +154,12 @@ class MapParameters:
     civilization_density: float = 0.5  # 文明密度（0-1）
     
     # 版块漂移参数
-    num_plates: int = 8  # 版块数量
+    num_plates: int = 20  # 版块数量
     plate_min_size: int = 10  # 版块最小尺寸
     plate_max_size: int = 40  # 版块最大尺寸
     mountain_height: float = 3000.0  # 山脉高度（米）
+    plain_min_height: float = -500.0   # 平原高度（米）
+    plain_max_height: float = 1000.0  # 平原最大高度（米）
     ocean_depth: float = -2000.0  # 海洋深度（米）
     
     # 气候模拟参数
@@ -188,6 +190,8 @@ class MapParameters:
             'plate_min_size': self.plate_min_size,
             'plate_max_size': self.plate_max_size,
             'mountain_height': self.mountain_height,
+            'plain_min_height': self.plain_min_height,
+            'plain_max_height': self.plain_max_height,
             'ocean_depth': self.ocean_depth,
             'climate_iterations': self.climate_iterations,
             'climate_convergence_threshold': self.climate_convergence_threshold,
@@ -214,6 +218,8 @@ class MapParameters:
             plate_min_size=data['plate_min_size'],
             plate_max_size=data['plate_max_size'],
             mountain_height=data['mountain_height'],
+            plain_min_height=data['plain_min_height'],
+            plain_max_height=data['plain_max_height'],
             ocean_depth=data['ocean_depth'],
             climate_iterations=data['climate_iterations'],
             climate_convergence_threshold=data['climate_convergence_threshold'],

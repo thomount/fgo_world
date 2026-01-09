@@ -124,6 +124,11 @@ class MapViewerApp:
         self.civ_var = tk.DoubleVar(value=0.5)
         ttk.Scale(terrain_frame, from_=0, to=1, variable=self.civ_var, orient=tk.HORIZONTAL).grid(row=4, column=1, pady=2)
         
+        # 板块数量
+        ttk.Label(terrain_frame, text="板块数量:").grid(row=5, column=0, sticky=tk.W, pady=2)
+        self.plates_var = tk.IntVar(value=20)
+        ttk.Spinbox(terrain_frame, from_=5, to=50, textvariable=self.plates_var, width=15).grid(row=5, column=1, pady=2)
+        
         # 渲染选项
         render_frame = ttk.LabelFrame(scrollable_frame, text="渲染选项", padding=10)
         render_frame.pack(fill=tk.X, padx=10, pady=5)
@@ -209,6 +214,7 @@ class MapViewerApp:
                 average_temperature=self.temp_var.get(),
                 precipitation_level=self.precip_var.get(),
                 civilization_density=self.civ_var.get(),
+                num_plates=self.plates_var.get(),
             )
             
             # 显示进度
