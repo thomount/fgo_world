@@ -158,7 +158,7 @@ class MapParameters:
     plate_min_size: int = 10  # 版块最小尺寸
     plate_max_size: int = 40  # 版块最大尺寸
     mountain_height: float = 3000.0  # 山脉高度（米）
-    plain_min_height: float = -500.0   # 平原高度（米）
+    plain_min_height: float = -200.0   # 平原高度（米）
     plain_max_height: float = 1000.0  # 平原最大高度（米）
     ocean_depth: float = -2000.0  # 海洋深度（米）
     

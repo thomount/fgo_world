@@ -133,7 +133,7 @@ class TerrainGenerator:
             vx = np.random.uniform(-1, 1)
             vy = np.random.uniform(-1, 1)
             # 板块质量中等
-            weight = np.random.uniform(0.8, 1.5)
+            weight = np.random.uniform(0.5, 2)
             plates.append(Plate(cx, cy, False, elevation, vx, vy, weight))
         
         plates += self._generate_oceanic_plates(geo_map)
@@ -353,7 +353,7 @@ class TerrainGenerator:
                             # 两个大陆板块碰撞：形成高山
                             if not current_plate.is_oceanic and not neighbor_plate.is_oceanic:
                                 # 质量因子影响山脉高度
-                                total_force += dot_product * params.mountain_height * 0.4 * mass_ratio
+                                total_force += dot_product * params.mountain_height * 0.6 * mass_ratio
                             # 大陆板块与海洋板块碰撞：形成中等高度山脉或俯冲带
                             elif not current_plate.is_oceanic:
                                 total_force += dot_product * params.mountain_height * 0.25 * mass_ratio

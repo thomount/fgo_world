@@ -63,17 +63,20 @@ class TemperatureGenerator:
                 lat_temp = avg_temp
             
             elif distribution == LatitudeDistribution.COLD_NORTH:
-                # 上冷下热：线性递减
-                lat_temp = avg_temp + (0.5 - lat) * 30
+                # 上冷下热：线性递增
+                lat_temp = avg_temp + (lat - 0.5) * 30
             
             elif distribution == LatitudeDistribution.COLD_SOUTH:
-                # 上热下冷：线性递增
-                lat_temp = avg_temp + (lat - 0.5) * 30
+                # 上热下冷：线性递减
+                lat_temp = avg_temp + (0.5 - lat) * 30
             
             elif distribution == LatitudeDistribution.COLD_POLES:
                 # 上下冷中间热：抛物线分布
+                # 北: avg_temp - 30
+                # 中: avg_temp + 15
+                # 南: avg_temp - 30
                 lat_centered = lat - 0.5  # -0.5 到 0.5
-                lat_temp = avg_temp - (lat_centered ** 2) * 120  # 两极冷30度
+                lat_temp = avg_temp + 15 - (lat_centered ** 2) * 180  # 两极冷45度
             
             else:
                 lat_temp = avg_temp

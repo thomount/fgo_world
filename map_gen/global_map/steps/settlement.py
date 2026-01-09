@@ -11,12 +11,12 @@ from ...common import GeoMap, SettlementType
 class SettlementGenerator:
     """
     城镇生成器
-    根据宜居度阈值聚类生成城镇
+    基于迭代式发展模型生成城镇分布
     """
     
     def generate(self, geo_map: GeoMap):
         """
-        生成城镇分布
+        生成城镇分布 - 迭代式发展模型
         
         Args:
             geo_map: 地理信息地图对象
@@ -30,40 +30,243 @@ class SettlementGenerator:
         geo_map.settlement_population.fill(0)
         geo_map.settlement_type.fill(0)
         
-        # 找到宜居区域
-        habitable_mask = geo_map.habitability >= params.min_habitability_for_settlement
+        # 计算迭代次数（基于文明密度）
+        num_iterations = max(3, int(10 * params.civilization_density))
         
-        # 聚类：找到连续的宜居区域
-        labeled_array, num_features = label(habitable_mask)
+        # 每轮撒点数量
+        points_per_iteration = max(1, int(5 * params.civilization_density))
         
-        if num_features == 0:
-            return  # 没有适宜居住的区域
+        # 存储所有定居点信息
+        settlements = []  # 列表格式: [{'x': x, 'y': y, 'population': pop, 'area': area}, ...]
         
-        # 为每个聚类创建城镇
-        settlement_id = 0
-        
-        for cluster_id in range(1, num_features + 1):
-            cluster_mask = labeled_array == cluster_id
-            cluster_size = np.sum(cluster_mask)
+        for iteration in range(num_iterations):
+            # 步骤1: 根据宜居度加权随机撒点
+            new_settlements = self._spawn_settlements(
+                geo_map, 
+                settlements, 
+                points_per_iteration
+            )
+            settlements.extend(new_settlements)
             
-            # 太小的聚类忽略
-            if cluster_size < 5:
+            # 步骤2: 定居点发展（人口增长）
+            self._grow_settlements(geo_map, settlements)
+            
+            # 步骤3: 相近定居点兼并
+            settlements = self._merge_settlements(geo_map, settlements)
+        
+        # 最终确定定居点类型并写入地图
+        self._finalize_settlements(geo_map, settlements)
+    
+    def _spawn_settlements(self, geo_map: GeoMap, existing_settlements: list, 
+                          num_points: int) -> list:
+        """
+        根据宜居度加权随机撒点生成新定居点
+        
+        Args:
+            geo_map: 地图对象
+            existing_settlements: 已有定居点列表
+            num_points: 要生成的点数
+        
+        Returns:
+            新定居点列表
+        """
+        size = geo_map.size
+        params = geo_map.parameters
+        
+        # 构建权重地图
+        weight_map = np.copy(geo_map.habitability)
+        
+        # 只在陆地上生成
+        weight_map[geo_map.elevation < 0] = 0
+        
+        # 宜居度低于阈值的地方权重为0
+        weight_map[weight_map < params.min_habitability_for_settlement] = 0
+        
+        # 降低已有定居点附近的权重
+        for settlement in existing_settlements:
+            sx, sy = settlement['x'], settlement['y']
+            
+            # 影响半径基于定居点规模
+            influence_radius = min(10, max(3, int(np.sqrt(settlement['population'] / 100))))
+            
+            for dy in range(-influence_radius, influence_radius + 1):
+                for dx in range(-influence_radius, influence_radius + 1):
+                    x, y = sx + dx, sy + dy
+                    if 0 <= x < size and 0 <= y < size:
+                        dist = np.sqrt(dx**2 + dy**2)
+                        if dist <= influence_radius:
+                            # 距离越近，权重降低越多
+                            reduction = (1 - dist / influence_radius) * 0.8
+                            weight_map[y, x] *= (1 - reduction)
+        
+        # 归一化权重
+        total_weight = np.sum(weight_map)
+        if total_weight == 0:
+            return []  # 没有合适的位置
+        
+        weight_map_flat = weight_map.flatten()
+        probabilities = weight_map_flat / total_weight
+        
+        # 随机选择点
+        new_settlements = []
+        for _ in range(num_points):
+            if total_weight == 0:
+                break
+                
+            # 加权随机选择
+            index = np.random.choice(len(weight_map_flat), p=probabilities)
+            y, x = np.unravel_index(index, weight_map.shape)
+            
+            # 创建新定居点
+            habitability = geo_map.habitability[y, x]
+            initial_population = int(50 + habitability * 5)  # 基于宜居度的初始人口
+            
+            new_settlements.append({
+                'x': int(x),
+                'y': int(y),
+                'population': initial_population,
+                'area': 1
+            })
+            
+            # 降低该点周围的权重，避免太密集
+            for dy in range(-3, 4):
+                for dx in range(-3, 4):
+                    nx, ny = x + dx, y + dy
+                    if 0 <= nx < size and 0 <= ny < size:
+                        weight_map[ny, nx] *= 0.3
+            
+            # 重新归一化
+            total_weight = np.sum(weight_map)
+            if total_weight > 0:
+                weight_map_flat = weight_map.flatten()
+                probabilities = weight_map_flat / total_weight
+        
+        return new_settlements
+    
+    def _grow_settlements(self, geo_map: GeoMap, settlements: list):
+        """
+        定居点根据周围宜居度发展
+        
+        Args:
+            geo_map: 地图对象
+            settlements: 定居点列表（会被修改）
+        """
+        size = geo_map.size
+        
+        for settlement in settlements:
+            x, y = settlement['x'], settlement['y']
+            
+            # 计算周围5x5区域的平均宜居度
+            window_size = 5
+            half_window = window_size // 2
+            
+            y_start = max(0, y - half_window)
+            y_end = min(size, y + half_window + 1)
+            x_start = max(0, x - half_window)
+            x_end = min(size, x + half_window + 1)
+            
+            habitability_window = geo_map.habitability[y_start:y_end, x_start:x_end]
+            land_mask = geo_map.elevation[y_start:y_end, x_start:x_end] >= 0
+            
+            if np.sum(land_mask) > 0:
+                avg_habitability = habitability_window[land_mask].mean()
+                
+                # 人口增长率基于宜居度
+                growth_rate = 0.1 + (avg_habitability / 100) * 0.3
+                settlement['population'] = int(settlement['population'] * (1 + growth_rate))
+                
+                # 区域扩张
+                expansion_chance = avg_habitability / 200
+                if np.random.random() < expansion_chance:
+                    settlement['area'] += 1
+    
+    def _merge_settlements(self, geo_map: GeoMap, settlements: list) -> list:
+        """
+        合并相近的定居点
+        
+        Args:
+            geo_map: 地图对象
+            settlements: 定居点列表
+        
+        Returns:
+            合并后的定居点列表
+        """
+        if len(settlements) <= 1:
+            return settlements
+        
+        # 合并距离阈值
+        merge_distance = 8
+        
+        merged = []
+        used = set()
+        
+        for i, settlement1 in enumerate(settlements):
+            if i in used:
                 continue
             
-            # 找到聚类中宜居度最高的位置作为城镇中心
-            cluster_habitability = np.where(cluster_mask, geo_map.habitability, -1)
-            center_y, center_x = np.unravel_index(
-                np.argmax(cluster_habitability), 
-                cluster_habitability.shape
-            )
+            # 寻找附近的定居点
+            nearby = [settlement1]
             
-            # 计算城镇等级和人口
-            avg_habitability = geo_map.habitability[cluster_mask].mean()
-            settlement_type, population = self._determine_settlement_type(
-                cluster_size, 
-                avg_habitability,
-                params.civilization_density
-            )
+            for j, settlement2 in enumerate(settlements):
+                if i == j or j in used:
+                    continue
+                
+                dist = np.sqrt(
+                    (settlement1['x'] - settlement2['x'])**2 + 
+                    (settlement1['y'] - settlement2['y'])**2
+                )
+                
+                if dist <= merge_distance:
+                    nearby.append(settlement2)
+                    used.add(j)
+            
+            # 合并
+            if len(nearby) > 1:
+                # 选择人口最多的作为中心
+                center = max(nearby, key=lambda s: s['population'])
+                total_population = sum(s['population'] for s in nearby)
+                total_area = sum(s['area'] for s in nearby)
+                
+                merged.append({
+                    'x': center['x'],
+                    'y': center['y'],
+                    'population': total_population,
+                    'area': total_area
+                })
+            else:
+                merged.append(settlement1)
+            
+            used.add(i)
+        
+        return merged
+    
+    def _finalize_settlements(self, geo_map: GeoMap, settlements: list):
+        """
+        确定最终定居点类型并写入地图
+        
+        Args:
+            geo_map: 地图对象
+            settlements: 定居点列表
+        """
+        size = geo_map.size
+        
+        # 按人口排序
+        settlements.sort(key=lambda s: s['population'], reverse=True)
+        
+        # 确定首都数量（人口最多的前几个）
+        num_capitals = max(1, len(settlements) // 10)
+        
+        for settlement_id, settlement in enumerate(settlements):
+            x, y = settlement['x'], settlement['y']
+            population = settlement['population']
+            
+            # 确定城镇类型
+            if settlement_id < num_capitals and population >= 5000:
+                settlement_type = SettlementType.CAPITAL
+            elif population >= 500:
+                settlement_type = SettlementType.TOWN
+            else:
+                settlement_type = SettlementType.VILLAGE
             
             # 生成城镇名称
             settlement_name = f"城镇_{settlement_id}"
@@ -72,25 +275,16 @@ class SettlementGenerator:
             geo_map.settlements[settlement_id] = {
                 'name': settlement_name,
                 'type': settlement_type.value,
-                'center': (int(center_x), int(center_y)),
+                'center': (int(x), int(y)),
                 'population': population,
-                'area': int(cluster_size),
+                'area': settlement['area'],
             }
             
-            # 更新地图数据
-            # 城镇中心周围区域归属该城镇
+            # 分配城镇影响区域
             radius = self._get_settlement_radius(settlement_type)
             self._assign_settlement_area(
-                geo_map, 
-                center_x, 
-                center_y, 
-                radius, 
-                settlement_id, 
-                settlement_type, 
-                population
+                geo_map, x, y, radius, settlement_id, settlement_type, population
             )
-            
-            settlement_id += 1
     
     def _determine_settlement_type(self, cluster_size: int, habitability: float, 
                                    civilization_density: float) -> tuple:
