@@ -23,18 +23,31 @@ wargame/
 ├── characters/          # 角色定义
 │   ├── __init__.py
 │   └── altria.py        # 阿尔托莉雅示例
-├── map/                 # 地图系统（待实现）
+├── map/                 # 地图系统 ✓
+│   ├── __init__.py
+│   ├── terrain.py       # 地形类型定义
+│   ├── battle_map.py    # 战斗地图类
+│   └── effects.py       # 特殊地形效果
+├── demos/               # 演示脚本
+│   ├── __init__.py
+│   └── demo_map_system.py  # 地图系统演示
 ├── ui/                  # UI界面（待实现）
 ├── data/                # 数据系统（待实现）
 ├── utils/               # 工具函数
 │   ├── __init__.py
 │   └── i18n.py          # 多语言支持
+├── docs/                # 文档
+│   ├── 阶段1_完成总结.md
+│   └── 阶段2_地图系统_完成总结.md
 └── tests/               # 单元测试
     ├── __init__.py
     ├── test_character.py
     ├── test_buff.py
     ├── test_game.py
-    └── test_altria.py
+    ├── test_altria.py
+    ├── test_terrain.py         # 地形测试
+    ├── test_battle_map.py      # 地图测试
+    └── test_map_integration.py # 地图集成测试
 ```
 
 ## 阶段1完成情况 ✓
@@ -88,6 +101,57 @@ wargame/
   - 技能2：风王结界（防御和范围提升）
   - 宝具：誓约胜利之剑（方向性范围攻击）
 
+## 阶段2完成情况 ✓
+
+### 地图系统
+
+#### 1. 地形系统（terrain.py）
+- ✓ **TerrainType枚举**：17种地形类型
+  - 基础地形：草地、道路、室内（消耗1）
+  - 困难地形：雪地、林地、山地、水域（消耗2）
+  - 极难地形：深水、沼泽、雪山、密林（消耗3）
+  - 特殊地形：冰面（滑动效果）
+  - 不可通行：墙壁、巨石、树木、坑洞、峭壁、深渊、家具
+  - 交互地形：触发点
+- ✓ **Terrain类**：地形属性管理（移动消耗、通行性、特殊效果）
+- ✓ **Barrier类**：场地效果/结界系统（持续时间、堆叠、效果回调）
+
+#### 2. 战斗地图（battle_map.py）
+- ✓ **BattleMap类**：10x10到50x50的网格地图
+- ✓ **移动系统**：
+  - BFS算法计算移动范围
+  - 考虑地形移动消耗
+  - 障碍物和占用位置检测
+- ✓ **寻路系统**：
+  - A*算法最优路径寻找
+  - Manhattan距离启发式
+  - 动态障碍避让
+- ✓ **障碍系统**：场地效果管理、持续时间更新
+- ✓ **触发系统**：交互点回调机制
+
+#### 3. 特殊效果（effects.py）
+- ✓ **冰面滑行**：递归滑行直到障碍或非冰面
+- ✓ **触发事件**：自动执行触发器回调
+
+#### 4. 游戏引擎集成
+- ✓ **Game类扩展**：
+  - `get_move_range()`: 获取角色移动范围
+  - `find_path_to()`: 寻找到目标的路径
+  - `can_move_to()`: 判断是否可移动
+  - `move_character()`: 增强版移动（地形检查、冰面滑行、触发点）
+
+#### 5. 测试覆盖
+- ✓ **36个测试**，全部通过：
+  - 地形测试（9个）
+  - 地图测试（15个）
+  - 集成测试（12个）
+
+#### 6. 演示脚本（demo_map_system.py）
+- ✓ 基础地图和移动演示
+- ✓ 地形效果演示
+- ✓ 智能寻路演示
+- ✓ 触发点系统演示
+
 ### 核心特性
 
 #### 高度可扩展
@@ -126,14 +190,26 @@ class CustomCharacter(Character):
 # 运行所有测试
 python -m pytest wargame/tests/ -v
 
-# 运行特定测试
-python -m pytest wargame/tests/test_altria.py -v
+# 运行阶段1测试
+python -m pytest wargame/tests/test_character.py wargame/tests/test_buff.py wargame/tests/test_game.py wargame/tests/test_altria.py -v
+
+# 运行阶段2地图测试
+python -m pytest wargame/tests/test_terrain.py wargame/tests/test_battle_map.py wargame/tests/test_map_integration.py -v
 
 # 查看测试覆盖率
 python -m pytest wargame/tests/ --cov=wargame --cov-report=html
 ```
 
+## 演示脚本
+
+```bash
+# 运行地图系统演示
+python -m wargame.demos.demo_map_system
+```
+
 ## 使用示例
+
+### 基础战斗示例
 
 ```python
 from wargame.engine.game import Game, Faction
@@ -180,23 +256,70 @@ game.start_battle()
 result = game.next_turn()
 ```
 
+### 地图系统示例
+
+```python
+from wargame.engine.game import Game
+from wargame.map.battle_map import BattleMap
+from wargame.map.terrain import Terrain, TerrainType
+
+# 创建带地图的游戏
+battle_map = BattleMap(15, 15)
+game = Game(battle_map=battle_map)
+
+# 设置地形
+battle_map.set_terrain(5, 5, Terrain(TerrainType.MOUNTAIN))  # 山地（消耗2）
+battle_map.set_terrain(3, 3, Terrain(TerrainType.WALL))      # 墙壁（不可通行）
+battle_map.set_terrain(7, 7, Terrain(TerrainType.ICE))       # 冰面（滑动）
+
+# 放置角色
+game.place_character(altria, 1, 1)
+
+# 获取移动范围
+move_range = game.get_move_range(altria)
+# 返回：{(1,1): 5, (2,1): 4, (1,2): 4, ...}
+
+# 寻找路径
+path = game.find_path_to(altria, 10, 10)
+# 返回：[(1,1), (2,1), (3,1), ...]
+
+# 添加触发器
+def treasure_callback(game, character, x, y):
+    print(f"{character.name} 发现了宝箱！")
+
+battle_map.set_terrain(5, 5, Terrain(TerrainType.TRIGGER))
+battle_map.add_trigger(5, 5, treasure_callback)
+
+# 移动（会触发冰面滑行、触发点等效果）
+game.move_character(altria, 5, 5)
+```
+
 ## 下一步计划
 
-### 阶段2：地图系统
-- [ ] 地形类型定义
-- [ ] 战斗地图实现
-- [ ] 移动范围计算（考虑地形移动消耗）
-- [ ] 视野和攻击范围计算
-- [ ] 特殊地形效果（冰面滑动、结界等）
+### 阶段3：技能系统扩展（预计3-5天）
+- [ ] 主动技能系统完善
+  - [ ] 技能CD管理
+  - [ ] 施法目标选择
+  - [ ] 技能范围判定
+  - [ ] 消耗和条件检查
+- [ ] 被动技能系统扩展
+  - [ ] 更多触发时机
+  - [ ] 复杂条件判定
+  - [ ] 被动技能堆叠
+- [ ] 技能效果库
+  - [ ] 伤害计算公式
+  - [ ] 治疗计算
+  - [ ] Buff应用
+  - [ ] 位移效果
 
-### 阶段3：UI系统
+### 阶段4：UI系统（预计5-7天）
 - [ ] pygame初始化
 - [ ] 地图渲染（格子、角色、地形）
 - [ ] 交互状态机（选择角色、移动、攻击、技能）
 - [ ] UI面板（角色信息、技能列表、Buff显示）
 - [ ] 动画效果（移动、攻击、技能特效）
 
-### 阶段4：AI和完整战斗
+### 阶段5：AI和完整战斗（预计5-7天）
 - [ ] 简单AI（随机行动）
 - [ ] 战术AI（评估、决策）
 - [ ] 战斗剧本系统
@@ -204,9 +327,10 @@ result = game.next_turn()
 
 ## 技术特点
 
-- **测试驱动**：24个单元测试保证核心功能正确性
-- **高内聚低耦合**：引擎、角色、技能完全解耦
-- **易于扩展**：添加新角色无需修改引擎
+- **测试驱动**：60个单元测试保证核心功能正确性（阶段1: 24个 + 阶段2: 36个）
+- **高内聚低耦合**：引擎、角色、技能、地图完全解耦
+- **易于扩展**：添加新角色、地形、技能无需修改引擎
+- **算法优化**：BFS移动范围、A*寻路、高效障碍管理
 - **类型明确**：使用枚举和类型提示提高代码可读性
 - **文档完整**：所有公开接口都有详细文档字符串
 

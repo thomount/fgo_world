@@ -155,8 +155,39 @@ class Game:
         if self.get_character_at(x, y) is not None:
             return False
         
+        # 如果有地图，检查地形
+        if self.battle_map:
+            if not self.battle_map.is_passable(x, y, character):
+                return False
+        
         old_pos = self.character_positions[character]
         self.character_positions[character] = (x, y)
+        
+        # 处理地形进入/离开效果
+        if self.battle_map:
+            old_terrain = self.battle_map.get_terrain(old_pos[0], old_pos[1])
+            new_terrain = self.battle_map.get_terrain(x, y)
+            
+            if old_terrain:
+                old_terrain.on_leave(self, character, old_pos[0], old_pos[1])
+            
+            if new_terrain:
+                new_terrain.on_enter(self, character, x, y)
+            
+            # 处理特殊地形效果（如冰面滑动）
+            if new_terrain and new_terrain.special_effect == 'ice_slide':
+                from ..map.effects import TerrainEffects
+                final_pos = TerrainEffects.apply_ice_slide(
+                    self, self.battle_map, character, old_pos, (x, y)
+                )
+                if final_pos != (x, y):
+                    self.character_positions[character] = final_pos
+                    x, y = final_pos
+            
+            # 触发交互点
+            if new_terrain and new_terrain.special_effect == 'trigger_event':
+                from ..map.effects import TerrainEffects
+                TerrainEffects.apply_trigger_event(self, self.battle_map, character, x, y)
         
         # 触发移动后事件
         self._trigger_timing(character, TriggerTiming.AfterMove, old_pos=old_pos, new_pos=(x, y))
@@ -241,6 +272,95 @@ class Game:
         """
         characters = self.get_characters_in_area(area, alive_only=True)
         return [c for c in characters if c.faction and c.faction.id == faction.id]
+    
+    # ========== 地图相关接口 ==========
+    
+    def get_move_range(
+        self,
+        character: Character,
+        move_points: Optional[int] = None
+    ) -> Dict[Tuple[int, int], int]:
+        """
+        获取角色的移动范围
+        
+        Args:
+            character: 角色
+            move_points: 移动力（可选，默认使用角色的速度）
+        
+        Returns:
+            {(x, y): remaining_points} 可达位置及剩余移动力
+        """
+        if not self.battle_map:
+            return {}
+        
+        pos = self.get_character_position(character)
+        if pos is None:
+            return {}
+        
+        if move_points is None:
+            move_points = int(character.get_stat('SPD'))
+        
+        # 获取所有被占用的位置
+        occupied = set(self.character_positions.values())
+        
+        return self.battle_map.calculate_move_range(
+            pos[0], pos[1], move_points, character, occupied
+        )
+    
+    def find_path_to(
+        self,
+        character: Character,
+        target_x: int,
+        target_y: int
+    ) -> Optional[List[Tuple[int, int]]]:
+        """
+        查找到目标位置的路径
+        
+        Args:
+            character: 角色
+            target_x, target_y: 目标位置
+        
+        Returns:
+            路径列表，若无法到达则返回None
+        """
+        if not self.battle_map:
+            return None
+        
+        pos = self.get_character_position(character)
+        if pos is None:
+            return None
+        
+        # 获取所有被占用的位置
+        occupied = set(self.character_positions.values())
+        occupied.discard(pos)  # 移除起点
+        
+        return self.battle_map.find_path(
+            pos[0], pos[1], target_x, target_y, character, occupied
+        )
+    
+    def can_move_to(self, character: Character, x: int, y: int) -> bool:
+        """
+        判断角色是否可以移动到指定位置
+        
+        Args:
+            character: 角色
+            x, y: 目标位置
+        
+        Returns:
+            是否可以移动
+        """
+        # 检查位置是否被占用
+        if self.get_character_at(x, y) is not None:
+            return False
+        
+        # 检查地形
+        if self.battle_map:
+            if not self.battle_map.is_passable(x, y, character):
+                return False
+        
+        # 检查是否在移动范围内
+        move_range = self.get_move_range(character)
+        return (x, y) in move_range
     
     # ========== Buff相关接口 ==========
     
