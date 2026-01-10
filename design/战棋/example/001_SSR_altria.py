@@ -159,7 +159,7 @@ class Altria(Character):
                 
                 # 造成伤害
                 for tgt in targets:
-                    damage = self.level_data(10) + self.level_data(2.5, 2.7, 3, 3.3, 3.5) * self.owner.get_stat('ATK')
+                    damage = self.level_data(10) + self.level_data(2.5, 2.5, 3, 3.5, 4) * self.owner.get_stat('ATK')
                     game.DealDamage(
                         source = self.owner,
                         target = tgt,
