@@ -83,6 +83,14 @@ class Character:
         self.has_moved = False
         self.has_attacked = False
         self.remaining_move = 0
+        
+        # 行动控制flag（每回合开始重置）
+        self.can_act = True              # 是否可以行动（眩晕等）
+        self.can_use_basic_attack = True # 是否可以使用普攻
+        self.can_use_skills = True       # 是否可以使用主动技能
+        self.can_use_ultimate = True     # 是否可以使用宝具
+        self.can_move = True             # 是否可以移动
+        self.ignore_terrain = False      # 移动是否无视地形
     
     def get_max_hp(self) -> float:
         """获取最大生命值（基础+养成）"""
@@ -211,6 +219,9 @@ class Character:
         self.has_attacked = False
         self.remaining_move = int(self.get_stat('SPD'))
         
+        # 重置行动控制flag
+        self.reset_action_flags()
+        
         # 更新技能冷却
         if self.basic_attack:
             self.basic_attack.update_cooldown()
@@ -218,6 +229,15 @@ class Character:
             skill.update_cooldown()
         for skill in self.ultimate_skills:
             skill.update_cooldown()
+    
+    def reset_action_flags(self) -> None:
+        """重置行动控制flag（每回合开始调用）"""
+        self.can_act = True
+        self.can_use_basic_attack = True
+        self.can_use_skills = True
+        self.can_use_ultimate = True
+        self.can_move = True
+        self.ignore_terrain = False
     
     def apply_ascension(self, level: int) -> None:
         """

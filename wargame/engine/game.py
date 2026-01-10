@@ -6,7 +6,7 @@ from typing import List, Dict, Tuple, Optional, Callable
 from enum import Enum
 from ..base.character import Character
 from ..base.buff import Buff, StatsBuff, PassiveBuff, BuffTiming
-from ..base.enums import TriggerTiming
+from ..base.enums import TriggerTiming, Direction
 from ..base.area import Area
 
 
@@ -361,6 +361,143 @@ class Game:
         # 检查是否在移动范围内
         move_range = self.get_move_range(character)
         return (x, y) in move_range
+    
+    # ========== 位移相关接口 ==========
+    
+    def teleport_character(
+        self,
+        character: Character,
+        target_x: int,
+        target_y: int,
+        ignore_terrain: bool = True
+    ) -> bool:
+        """
+        瞬移角色（无视地形和占用，常用于技能效果）
+        
+        Args:
+            character: 角色
+            target_x, target_y: 目标位置
+            ignore_terrain: 是否无视地形限制
+        
+        Returns:
+            是否成功
+        """
+        if character not in self.character_positions:
+            return False
+        
+        # 检查地图边界
+        if self.battle_map:
+            if not self.battle_map.is_valid_position(target_x, target_y):
+                return False
+            
+            # 如果不无视地形，检查通行性
+            if not ignore_terrain:
+                if not self.battle_map.is_passable(target_x, target_y, character):
+                    return False
+        
+        # 检查目标位置是否被占用
+        if self.get_character_at(target_x, target_y) is not None:
+            return False
+        
+        old_pos = self.character_positions[character]
+        self.character_positions[character] = (target_x, target_y)
+        
+        # 触发移动后事件
+        self._trigger_timing(character, TriggerTiming.AfterMove, 
+                           old_pos=old_pos, new_pos=(target_x, target_y))
+        
+        return True
+    
+    def push_character(
+        self,
+        character: Character,
+        direction: 'Direction',
+        distance: int,
+        ignore_terrain: bool = False
+    ) -> tuple[int, int]:
+        """
+        推动角色（沿方向移动指定距离）
+        
+        Args:
+            character: 角色
+            direction: 推动方向
+            distance: 推动距离
+            ignore_terrain: 是否无视地形（瞬移模式）
+        
+        Returns:
+            最终位置 (x, y)
+        """
+        current_pos = self.get_character_position(character)
+        if not current_pos:
+            return current_pos
+        
+        x, y = current_pos
+        
+        # Direction枚举值转换为方向偏移
+        direction_offsets = {
+            Direction.Up: (0, -1),
+            Direction.Down: (0, 1),
+            Direction.Left: (-1, 0),
+            Direction.Right: (1, 0)
+        }
+        dx, dy = direction_offsets[direction]
+        
+        # 逐步移动
+        for i in range(distance):
+            next_x = x + dx
+            next_y = y + dy
+            
+            # 检查边界
+            if not (0 <= next_x < self.battle_map.width and 0 <= next_y < self.battle_map.height):
+                break
+            
+            # 检查是否有其他角色
+            if self.get_character_at(next_x, next_y):
+                break
+            
+            # 检查地形（如果不无视地形）
+            if not ignore_terrain and not character.ignore_terrain:
+                terrain = self.battle_map.get_terrain(next_x, next_y)
+                if terrain and not terrain.is_passable():
+                    break
+            
+            # 移动到下一个位置
+            x, y = next_x, next_y
+        
+        # 执行移动
+        if (x, y) != current_pos:
+            self.character_positions[character] = (x, y)
+            self._trigger_timing(character, TriggerTiming.AfterMove,
+                               old_pos=current_pos, new_pos=(x, y))
+        
+        return (x, y)
+    
+    def swap_positions(self, char1: Character, char2: Character) -> bool:
+        """
+        交换两个角色的位置
+        
+        Args:
+            char1: 角色1
+            char2: 角色2
+        
+        Returns:
+            是否成功
+        """
+        pos1 = self.get_character_position(char1)
+        pos2 = self.get_character_position(char2)
+        
+        if not pos1 or not pos2:
+            return False
+        
+        # 交换位置
+        self.character_positions[char1] = pos2
+        self.character_positions[char2] = pos1
+        
+        # 触发移动事件
+        self._trigger_timing(char1, TriggerTiming.AfterMove, old_pos=pos1, new_pos=pos2)
+        self._trigger_timing(char2, TriggerTiming.AfterMove, old_pos=pos2, new_pos=pos1)
+        
+        return True
     
     # ========== Buff相关接口 ==========
     
