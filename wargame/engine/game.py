@@ -1,0 +1,473 @@
+"""
+战斗引擎 - 游戏核心逻辑
+"""
+
+from typing import List, Dict, Tuple, Optional, Callable
+from enum import Enum
+from ..base.character import Character
+from ..base.buff import Buff, StatsBuff, PassiveBuff, BuffTiming
+from ..base.enums import TriggerTiming
+from ..base.area import Area
+
+
+class BattleResult(Enum):
+    """战斗结果"""
+    CONTINUE = "continue"  # 继续战斗
+    WIN = "win"            # 胜利
+    LOSE = "lose"          # 失败
+    DRAW = "draw"          # 平局
+
+
+class Faction:
+    """阵营"""
+    
+    def __init__(self, name: str, faction_id: int, is_player_controlled: bool = False):
+        """
+        初始化阵营
+        
+        Args:
+            name: 阵营名称
+            faction_id: 阵营ID
+            is_player_controlled: 是否由玩家控制
+        """
+        self.name = name
+        self.id = faction_id
+        self.is_player_controlled = is_player_controlled
+        self.characters: List[Character] = []
+        self.enemy_factions: List[int] = []  # 敌对阵营ID列表
+    
+    def add_character(self, character: Character) -> None:
+        """添加角色到阵营"""
+        character.faction = self
+        self.characters.append(character)
+    
+    def remove_character(self, character: Character) -> None:
+        """从阵营移除角色"""
+        if character in self.characters:
+            self.characters.remove(character)
+            character.faction = None
+    
+    def is_enemy(self, other_faction: 'Faction') -> bool:
+        """判断是否为敌对阵营"""
+        return other_faction.id in self.enemy_factions
+    
+    def get_alive_characters(self) -> List[Character]:
+        """获取存活的角色"""
+        return [c for c in self.characters if c.is_alive]
+    
+    def __repr__(self) -> str:
+        return f"<Faction {self.name} ({len(self.get_alive_characters())}/{len(self.characters)} alive)>"
+
+
+class Game:
+    """游戏引擎主类"""
+    
+    def __init__(self, battle_map=None, max_turns: int = 50):
+        """
+        初始化游戏
+        
+        Args:
+            battle_map: 战斗地图
+            max_turns: 最大回合数
+        """
+        self.battle_map = battle_map
+        self.max_turns = max_turns
+        self.current_turn = 0
+        
+        # 阵营列表
+        self.factions: List[Faction] = []
+        
+        # 角色位置记录 {character: (x, y)}
+        self.character_positions: Dict[Character, Tuple[int, int]] = {}
+        
+        # 胜利条件检查函数
+        self.victory_condition: Optional[Callable[['Game'], BattleResult]] = None
+        
+        # 事件回调
+        self.event_callbacks: Dict[str, List[Callable]] = {
+            'turn_start': [],
+            'turn_end': [],
+            'character_death': [],
+            'damage_dealt': [],
+            'buff_applied': []
+        }
+    
+    def add_faction(self, faction: Faction) -> None:
+        """添加阵营"""
+        self.factions.append(faction)
+    
+    def set_victory_condition(self, condition: Callable[['Game'], BattleResult]) -> None:
+        """设置胜利条件检查函数"""
+        self.victory_condition = condition
+    
+    def register_event(self, event_name: str, callback: Callable) -> None:
+        """
+        注册事件回调
+        
+        Args:
+            event_name: 事件名称
+            callback: 回调函数
+        """
+        if event_name in self.event_callbacks:
+            self.event_callbacks[event_name].append(callback)
+    
+    def trigger_event(self, event_name: str, **kwargs) -> None:
+        """触发事件"""
+        if event_name in self.event_callbacks:
+            for callback in self.event_callbacks[event_name]:
+                callback(self, **kwargs)
+    
+    # ========== 位置相关接口 ==========
+    
+    def place_character(self, character: Character, x: int, y: int) -> bool:
+        """
+        放置角色到指定位置
+        
+        Args:
+            character: 角色
+            x, y: 坐标
+        
+        Returns:
+            是否成功
+        """
+        # 检查位置是否可用
+        if self.get_character_at(x, y) is not None:
+            return False
+        
+        self.character_positions[character] = (x, y)
+        return True
+    
+    def move_character(self, character: Character, x: int, y: int) -> bool:
+        """
+        移动角色
+        
+        Args:
+            character: 角色
+            x, y: 目标坐标
+        
+        Returns:
+            是否成功
+        """
+        if character not in self.character_positions:
+            return False
+        
+        # 检查目标位置是否可用
+        if self.get_character_at(x, y) is not None:
+            return False
+        
+        old_pos = self.character_positions[character]
+        self.character_positions[character] = (x, y)
+        
+        # 触发移动后事件
+        self._trigger_timing(character, TriggerTiming.AfterMove, old_pos=old_pos, new_pos=(x, y))
+        
+        return True
+    
+    def get_character_position(self, character: Character) -> Optional[Tuple[int, int]]:
+        """获取角色位置"""
+        return self.character_positions.get(character)
+    
+    def get_character_at(self, x: int, y: int) -> Optional[Character]:
+        """获取指定位置的角色"""
+        for char, pos in self.character_positions.items():
+            if pos == (x, y) and char.is_alive:
+                return char
+        return None
+    
+    def get_distance(self, char1: Character, char2: Character) -> int:
+        """
+        获取两个角色之间的曼哈顿距离
+        
+        Args:
+            char1: 角色1
+            char2: 角色2
+        
+        Returns:
+            距离
+        """
+        pos1 = self.get_character_position(char1)
+        pos2 = self.get_character_position(char2)
+        
+        if pos1 is None or pos2 is None:
+            return float('inf')
+        
+        return abs(pos1[0] - pos2[0]) + abs(pos1[1] - pos2[1])
+    
+    # ========== 范围查询接口 ==========
+    
+    def get_characters_in_area(self, area: Area, alive_only: bool = True) -> List[Character]:
+        """
+        获取区域内的所有角色
+        
+        Args:
+            area: 区域
+            alive_only: 是否只包含存活角色
+        
+        Returns:
+            角色列表
+        """
+        characters = []
+        for char, pos in self.character_positions.items():
+            if alive_only and not char.is_alive:
+                continue
+            if area.contains(pos[0], pos[1]):
+                characters.append(char)
+        return characters
+    
+    def get_enemies_in_area(self, area: Area, faction: Faction) -> List[Character]:
+        """
+        获取区域内的敌方角色
+        
+        Args:
+            area: 区域
+            faction: 己方阵营
+        
+        Returns:
+            敌方角色列表
+        """
+        characters = self.get_characters_in_area(area, alive_only=True)
+        return [c for c in characters if c.faction and faction.is_enemy(c.faction)]
+    
+    def get_allies_in_area(self, area: Area, faction: Faction) -> List[Character]:
+        """
+        获取区域内的友方角色
+        
+        Args:
+            area: 区域
+            faction: 己方阵营
+        
+        Returns:
+            友方角色列表
+        """
+        characters = self.get_characters_in_area(area, alive_only=True)
+        return [c for c in characters if c.faction and c.faction.id == faction.id]
+    
+    # ========== Buff相关接口 ==========
+    
+    def GiveBuff(self, name: str, target: Character, turn_duration: int, buff: Buff) -> None:
+        """
+        给予角色Buff
+        
+        Args:
+            name: Buff名称
+            target: 目标角色
+            turn_duration: 持续回合数
+            buff: Buff对象
+        """
+        buff.name = name
+        buff.duration = turn_duration
+        target.add_buff(buff)
+        
+        self.trigger_event('buff_applied', target=target, buff=buff)
+    
+    def RemoveBuff(self, target: Character, count: int = 1, beneficial: bool = False) -> List[Buff]:
+        """
+        移除角色的Buff
+        
+        Args:
+            target: 目标角色
+            count: 移除数量
+            beneficial: False=移除减益, True=移除增益
+        
+        Returns:
+            被移除的Buff列表
+        """
+        buffs_to_remove = []
+        
+        for buff in target.buffs:
+            if len(buffs_to_remove) >= count:
+                break
+            if buff.is_beneficial == beneficial and buff.is_dispellable:
+                buffs_to_remove.append(buff)
+        
+        for buff in buffs_to_remove:
+            target.remove_buff(buff)
+        
+        return buffs_to_remove
+    
+    def RemoveAllDebuffs(self, target: Character) -> List[Buff]:
+        """
+        移除角色的所有减益效果
+        
+        Args:
+            target: 目标角色
+        
+        Returns:
+            被移除的Buff列表
+        """
+        debuffs = [b for b in target.buffs if not b.is_beneficial and b.is_dispellable]
+        for buff in debuffs:
+            target.remove_buff(buff)
+        return debuffs
+    
+    # ========== 伤害和治疗接口 ==========
+    
+    def MakeAttack(self, source: Character, target: Character, amount: float) -> float:
+        """
+        进行攻击
+        
+        Args:
+            source: 攻击来源
+            target: 攻击目标
+            amount: 基础伤害
+        
+        Returns:
+            实际造成的伤害
+        """
+        # 触发受到攻击前事件
+        self._trigger_timing(target, TriggerTiming.BeforeAttacked, source=source, amount=amount)
+        
+        # 触发攻击时事件（法球效果）
+        self._trigger_timing(source, TriggerTiming.OnAttack, target=target, amount=amount)
+        
+        # 计算实际伤害（考虑防御）
+        defense = target.get_stat('DEF')
+        actual_damage = max(1, amount - defense)
+        
+        # 造成伤害
+        dealt_damage = target.take_damage(actual_damage)
+        
+        # 触发受到伤害后事件
+        self._trigger_timing(target, TriggerTiming.AfterDamaged, source=source, damage=dealt_damage)
+        
+        # 检查是否致命伤
+        if target.current_hp == 0:
+            self._trigger_timing(target, TriggerTiming.AfterLethalDamage, source=source, damage=dealt_damage)
+        
+        # 触发造成伤害事件
+        self._trigger_timing(source, TriggerTiming.AfterDealDamage, target=target, damage=dealt_damage)
+        
+        # 处理死亡
+        if not target.is_alive:
+            self._handle_character_death(target, source)
+        
+        self.trigger_event('damage_dealt', source=source, target=target, damage=dealt_damage)
+        
+        return dealt_damage
+    
+    def Heal(self, source: Character, target: Character, amount: float) -> float:
+        """
+        治疗
+        
+        Args:
+            source: 治疗来源
+            target: 治疗目标
+            amount: 治疗量
+        
+        Returns:
+            实际治疗量
+        """
+        return target.heal(amount)
+    
+    def _handle_character_death(self, character: Character, killer: Optional[Character]) -> None:
+        """处理角色死亡"""
+        # 触发即将死亡事件
+        self._trigger_timing(character, TriggerTiming.BeforeDeath, killer=killer)
+        
+        # 触发击杀事件
+        if killer:
+            self._trigger_timing(killer, TriggerTiming.AfterKill, target=character)
+        
+        self.trigger_event('character_death', character=character, killer=killer)
+    
+    # ========== 触发时机相关 ==========
+    
+    def _trigger_timing(self, character: Character, timing: TriggerTiming, **kwargs) -> None:
+        """
+        触发角色的被动技能
+        
+        Args:
+            character: 角色
+            timing: 触发时机
+            **kwargs: 触发参数
+        """
+        # 触发被动Buff
+        for buff in character.buffs:
+            if isinstance(buff, PassiveBuff):
+                buff.trigger(self, timing, **kwargs)
+    
+    # ========== 回合控制 ==========
+    
+    def start_battle(self) -> None:
+        """开始战斗"""
+        self.current_turn = 0
+        
+        # 初始化所有角色
+        for faction in self.factions:
+            for character in faction.characters:
+                character.reset_turn_state()
+    
+    def next_turn(self) -> BattleResult:
+        """
+        进入下一回合
+        
+        Returns:
+            战斗结果
+        """
+        self.current_turn += 1
+        
+        self.trigger_event('turn_start', turn=self.current_turn)
+        
+        # 处理每个阵营
+        for faction in self.factions:
+            self._process_faction_turn(faction)
+        
+        self.trigger_event('turn_end', turn=self.current_turn)
+        
+        # 检查胜利条件
+        result = self._check_victory()
+        
+        return result
+    
+    def _process_faction_turn(self, faction: Faction) -> None:
+        """处理阵营回合"""
+        for character in faction.get_alive_characters():
+            # 回合开始
+            character.reset_turn_state()
+            character.update_buffs(BuffTiming.InTurn)
+            self._trigger_timing(character, TriggerTiming.TurnStart)
+            
+            # 这里是回合内操作的位置
+            # 在实际游戏中，这里会等待玩家输入或AI决策
+            
+            # 回合结束
+            character.update_buffs(BuffTiming.OutTurn)
+            self._trigger_timing(character, TriggerTiming.TurnEnd)
+    
+    def _check_victory(self) -> BattleResult:
+        """检查胜利条件"""
+        # 检查最大回合数
+        if self.current_turn >= self.max_turns:
+            return BattleResult.DRAW
+        
+        # 检查是否所有阵营非敌对
+        alive_factions = [f for f in self.factions if len(f.get_alive_characters()) > 0]
+        
+        if len(alive_factions) == 0:
+            return BattleResult.DRAW
+        
+        if len(alive_factions) == 1:
+            # 只剩一个阵营
+            if alive_factions[0].is_player_controlled:
+                return BattleResult.WIN
+            else:
+                return BattleResult.LOSE
+        
+        # 检查是否还有敌对关系
+        has_enemies = False
+        for i, faction1 in enumerate(alive_factions):
+            for faction2 in alive_factions[i+1:]:
+                if faction1.is_enemy(faction2):
+                    has_enemies = True
+                    break
+            if has_enemies:
+                break
+        
+        if not has_enemies:
+            return BattleResult.DRAW
+        
+        # 使用自定义胜利条件
+        if self.victory_condition:
+            return self.victory_condition(self)
+        
+        return BattleResult.CONTINUE

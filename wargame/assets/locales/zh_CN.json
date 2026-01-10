@@ -1,0 +1,13 @@
+{
+    "altria_name": "阿尔托莉雅·潘德拉贡",
+    "altria_basic_attack": "普通攻击",
+    "altria_skill1_name": "魔力放出",
+    "altria_skill1_desc": "解除自身负面状态，提升攻击和速度",
+    "altria_skill1_buff_name": "魔力放出",
+    "altria_skill2_name": "风王结界",
+    "altria_skill2_desc": "赋予自身防御和范围提升",
+    "altria_skill2_buff_name": "风王结界",
+    "altria_ultimate_name": "誓约胜利之剑",
+    "altria_ultimate_desc": "解除所有负面状态并对选中方向的敌人造成大范围伤害",
+    "altria_ultimate_buff_name": "誓约胜利"
+}

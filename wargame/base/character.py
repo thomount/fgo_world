@@ -1,0 +1,246 @@
+"""
+角色系统 - 角色基类和相关功能
+"""
+
+from typing import Dict, List, Optional, TYPE_CHECKING
+from .enums import Rarity, BuffTiming
+from .buff import Buff, StatsBuff
+
+if TYPE_CHECKING:
+    from .skill import Skill, BasicAttack, ActiveSkill
+
+
+class Character:
+    """角色基类"""
+    
+    def __init__(
+        self,
+        name: str,
+        id: str,
+        rarity: Rarity,
+        asset_path: str = "",
+        tags: List[str] = None,
+        base_stats: Dict[str, float] = None
+    ):
+        """
+        初始化角色
+        
+        Args:
+            name: 角色名称
+            id: 角色ID
+            rarity: 稀有度
+            asset_path: 资源路径
+            tags: 标签列表
+            base_stats: 基础属性 {HP, ATK, DEF, SPD, RNG}
+        """
+        # 基础信息
+        self.name = name
+        self.id = id
+        self.rarity = rarity
+        self.asset_path = asset_path
+        self.tags = tags or []
+        
+        # 原始属性
+        self.base_stats = base_stats or {
+            'HP': 100,
+            'ATK': 10,
+            'DEF': 3,
+            'SPD': 3,
+            'RNG': 1
+        }
+        
+        # 养成状态
+        self.ascension_level = 0  # 灵基强化等级 (0-10)
+        self.bond_level = 0       # 羁绊等级 (0-10)
+        self.noble_phantasm_level = 1  # 宝具等级 (1-5)
+        
+        # 养成属性增益（灵基强化带来的）
+        self.training_stats = {
+            'HP': 0,
+            'ATK': 0,
+            'DEF': 0,
+            'SPD': 0,
+            'RNG': 0
+        }
+        
+        # 技能列表（子类需要设置）
+        self.basic_attack: Optional['BasicAttack'] = None
+        self.skills: List['ActiveSkill'] = []
+        self.ultimate_skills: List['ActiveSkill'] = []
+        
+        # 已装备礼装
+        self.equipped_craft_essence = None
+        
+        # 当前战斗状态
+        self.current_hp = self.get_max_hp()
+        self.buffs: List[Buff] = []
+        
+        # 所属阵营（战斗时设置）
+        self.faction = None
+        
+        # 战斗状态标记
+        self.is_alive = True
+        self.has_moved = False
+        self.has_attacked = False
+        self.remaining_move = 0
+    
+    def get_max_hp(self) -> float:
+        """获取最大生命值（基础+养成）"""
+        return self.base_stats['HP'] + self.training_stats['HP']
+    
+    def get_base_stat(self, stat_name: str) -> float:
+        """
+        获取基础属性值（基础+养成）
+        
+        Args:
+            stat_name: 属性名称
+        
+        Returns:
+            属性值
+        """
+        base = self.base_stats.get(stat_name, 0)
+        training = self.training_stats.get(stat_name, 0)
+        return base + training
+    
+    def get_stat(self, stat_name: str) -> float:
+        """
+        获取当前属性值（基础+养成+Buff）
+        
+        Args:
+            stat_name: 属性名称
+        
+        Returns:
+            属性值
+        """
+        base_value = self.get_base_stat(stat_name)
+        
+        # 应用Buff修改
+        modifier = 0
+        for buff in self.buffs:
+            if isinstance(buff, StatsBuff):
+                modifier += buff.get_stat_modifier(stat_name, base_value)
+        
+        return base_value + modifier
+    
+    def add_buff(self, buff: Buff) -> None:
+        """
+        添加Buff
+        
+        Args:
+            buff: Buff对象
+        """
+        self.buffs.append(buff)
+    
+    def remove_buff(self, buff: Buff) -> None:
+        """
+        移除Buff
+        
+        Args:
+            buff: Buff对象
+        """
+        if buff in self.buffs:
+            self.buffs.remove(buff)
+    
+    def get_buffs(self, beneficial: Optional[bool] = None) -> List[Buff]:
+        """
+        获取Buff列表
+        
+        Args:
+            beneficial: None=全部, True=增益, False=减益
+        
+        Returns:
+            Buff列表
+        """
+        if beneficial is None:
+            return self.buffs.copy()
+        return [b for b in self.buffs if b.is_beneficial == beneficial]
+    
+    def update_buffs(self, timing: BuffTiming) -> None:
+        """
+        更新Buff持续时间
+        
+        Args:
+            timing: 更新时机
+        """
+        buffs_to_remove = []
+        for buff in self.buffs:
+            if buff.timing == timing:
+                if not buff.update_duration():
+                    buffs_to_remove.append(buff)
+        
+        for buff in buffs_to_remove:
+            self.remove_buff(buff)
+    
+    def take_damage(self, amount: float) -> float:
+        """
+        受到伤害
+        
+        Args:
+            amount: 伤害数值
+        
+        Returns:
+            实际受到的伤害
+        """
+        actual_damage = max(0, amount)
+        self.current_hp -= actual_damage
+        
+        if self.current_hp <= 0:
+            self.current_hp = 0
+            self.is_alive = False
+        
+        return actual_damage
+    
+    def heal(self, amount: float) -> float:
+        """
+        治疗
+        
+        Args:
+            amount: 治疗数值
+        
+        Returns:
+            实际治疗量
+        """
+        max_hp = self.get_max_hp()
+        old_hp = self.current_hp
+        self.current_hp = min(max_hp, self.current_hp + amount)
+        return self.current_hp - old_hp
+    
+    def reset_turn_state(self) -> None:
+        """重置回合状态"""
+        self.has_moved = False
+        self.has_attacked = False
+        self.remaining_move = int(self.get_stat('SPD'))
+        
+        # 更新技能冷却
+        if self.basic_attack:
+            self.basic_attack.update_cooldown()
+        for skill in self.skills:
+            skill.update_cooldown()
+        for skill in self.ultimate_skills:
+            skill.update_cooldown()
+    
+    def apply_ascension(self, level: int) -> None:
+        """
+        应用灵基强化
+        
+        Args:
+            level: 强化等级 (1-10)
+        """
+        self.ascension_level = max(0, min(10, level))
+        
+        # 这里是通用规则，子类可以重写以实现特殊强化
+        # 每级+5 HP
+        self.training_stats['HP'] = self.ascension_level * 5
+        
+        # 特定等级提升其他属性
+        if self.ascension_level >= 3:
+            self.training_stats['ATK'] += 1
+        if self.ascension_level >= 6:
+            self.training_stats['DEF'] += 1
+        if self.ascension_level >= 9:
+            self.training_stats['ATK'] += 1
+        if self.ascension_level >= 10:
+            self.training_stats['SPD'] += 1
+    
+    def __repr__(self) -> str:
+        return f"<Character {self.name} ({self.id}) HP:{self.current_hp}/{self.get_max_hp()}>"
