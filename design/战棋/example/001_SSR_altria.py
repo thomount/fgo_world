@@ -1,10 +1,11 @@
 
 class Altria(Character):
-    """阿尔托莉雅·潘德拉贡（Saber）"""
+    """阿尔托莉雅·潘德拉贡"""
 
     def __init__(self):
         super().__init__(
             name=tr("altria_name"),
+            id='001',
             rarity=Rarity.SSR,
             asset_path='',
             tags=[
@@ -160,7 +161,7 @@ class Altria(Character):
                 # 造成伤害
                 for tgt in targets:
                     damage = self.level_data(10) + self.level_data(2.5, 2.5, 3, 3.5, 4) * self.owner.get_stat('ATK')
-                    game.DealDamage(
+                    game.MakeAttack(
                         source = self.owner,
                         target = tgt,
                         amount = damage
