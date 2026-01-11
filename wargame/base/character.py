@@ -78,6 +78,13 @@ class Character:
         # 所属阵营（战斗时设置）
         self.faction = None
         
+        # 召唤物相关
+        self.is_summon = False              # 是否为召唤物
+        self.summoner: Optional['Character'] = None  # 召唤者
+        self.max_distance_from_summoner = None  # 与召唤者的最大距离（None表示无限制）
+        self.summon_duration = None         # 召唤物的剩余回合数（None表示永久）
+        self.summons: List['Character'] = []  # 已召唤的召唤物列表
+        
         # 战斗状态标记
         self.is_alive = True
         self.has_moved = False
@@ -91,6 +98,14 @@ class Character:
         self.can_use_ultimate = True     # 是否可以使用宝具
         self.can_move = True             # 是否可以移动
         self.ignore_terrain = False      # 移动是否无视地形
+        
+        # 回合内行为追踪（用于隐身等需要检测回合内行为的技能）
+        self.turn_actions = {
+            'used_basic_attack': False,  # 是否使用过普攻
+            'used_skills': False,        # 是否使用过主动技能
+            'used_ultimate': False,      # 是否使用过宝具
+            'moved': False              # 是否移动过
+        }
     
     def get_max_hp(self) -> float:
         """获取最大生命值（基础+养成）"""
@@ -221,6 +236,14 @@ class Character:
         
         # 重置行动控制flag
         self.reset_action_flags()
+        
+        # 重置回合内行为追踪
+        self.turn_actions = {
+            'used_basic_attack': False,
+            'used_skills': False,
+            'used_ultimate': False,
+            'moved': False
+        }
         
         # 更新技能冷却
         if self.basic_attack:

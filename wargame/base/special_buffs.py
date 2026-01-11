@@ -1,0 +1,302 @@
+"""
+特殊Buff库 - 持续伤害、防护等特殊效果
+
+本模块包含：
+1. 持续伤害Buff（流血、剧毒等）
+2. 防护类Buff（毅力、无敌等）
+3. 其他特殊效果Buff
+"""
+
+from typing import Optional, TYPE_CHECKING
+from .buff import PassiveBuff
+from .skill import PassiveSkill
+from .enums import TriggerTiming, BuffTiming
+
+if TYPE_CHECKING:
+    from .character import Character
+
+
+# ============================================================================
+# 持续伤害系统
+# ============================================================================
+
+class DamageOverTimePassiveSkill(PassiveSkill):
+    """持续伤害被动技能 - 在回合开始时造成固定伤害"""
+    
+    def __init__(self, damage_per_turn: int, name: str = "持续伤害", owner: Optional['Character'] = None):
+        """
+        初始化持续伤害被动技能
+        
+        Args:
+            damage_per_turn: 每回合伤害值
+            name: 技能名称
+            owner: 技能拥有者
+        """
+        super().__init__(
+            name=name,
+            owner=owner,
+            timing=TriggerTiming.TurnStart,
+            description=f"回合开始时造成{damage_per_turn}点伤害"
+        )
+        self.damage_per_turn = damage_per_turn
+    
+    def execute(self, game, **kwargs) -> None:
+        """
+        执行持续伤害效果
+        
+        Args:
+            game: 游戏实例
+            **kwargs: 必须包含'owner'（Buff的拥有者，即受到持续伤害的角色）
+        """
+        if 'owner' not in kwargs:
+            return
+        
+        target = kwargs['owner']
+        if target.is_alive:
+            # 直接扣除生命值，不触发防御和其他减伤
+            old_hp = target.current_hp
+            target.current_hp = max(0, target.current_hp - self.damage_per_turn)
+            actual_damage = old_hp - target.current_hp
+            
+            # 检查是否死亡
+            if target.current_hp <= 0:
+                target.is_alive = False
+            
+            # 可以在这里添加日志
+            # print(f"{target.name} 受到{self.name} {actual_damage}点伤害")
+
+
+class DamageOverTimeBuff(PassiveBuff):
+    """持续伤害Buff基类"""
+    
+    def __init__(
+        self,
+        damage_per_turn: int,
+        name: str = "持续伤害",
+        duration: int = 3,
+        source: Optional['Character'] = None,
+        is_dispellable: bool = True
+    ):
+        """
+        初始化持续伤害Buff
+        
+        Args:
+            damage_per_turn: 每回合伤害值
+            name: Buff名称
+            duration: 持续回合数
+            source: Buff来源
+            is_dispellable: 是否可驱散
+        """
+        # 创建占位符owner
+        placeholder = type('PlaceholderOwner', (), {'name': name})()
+        
+        # 创建被动技能
+        passive_skill = DamageOverTimePassiveSkill(
+            damage_per_turn=damage_per_turn,
+            name=name,
+            owner=placeholder
+        )
+        
+        super().__init__(
+            passive_skill=passive_skill,
+            name=name,
+            source=source,
+            duration=duration,
+            is_dispellable=is_dispellable,
+            timing=BuffTiming.InTurn,  # 回合内生效，在回合开始时更新
+            is_beneficial=False  # 是减益
+        )
+
+
+class BleedBuff(DamageOverTimeBuff):
+    """流血Buff - 持续造成伤害"""
+    
+    def __init__(self, damage_per_turn: int = 3, duration: int = 3, source: Optional['Character'] = None):
+        """
+        初始化流血Buff
+        
+        Args:
+            damage_per_turn: 每回合伤害值
+            duration: 持续回合数
+            source: Buff来源
+        """
+        super().__init__(
+            damage_per_turn=damage_per_turn,
+            name="流血",
+            duration=duration,
+            source=source,
+            is_dispellable=True
+        )
+
+
+class PoisonBuff(DamageOverTimeBuff):
+    """剧毒Buff - 持续造成伤害"""
+    
+    def __init__(self, damage_per_turn: int = 3, duration: int = 3, source: Optional['Character'] = None):
+        """
+        初始化剧毒Buff
+        
+        Args:
+            damage_per_turn: 每回合伤害值
+            duration: 持续回合数
+            source: Buff来源
+        """
+        super().__init__(
+            damage_per_turn=damage_per_turn,
+            name="剧毒",
+            duration=duration,
+            source=source,
+            is_dispellable=True
+        )
+
+
+# ============================================================================
+# 防护系统
+# ============================================================================
+
+class GritPassiveSkill(PassiveSkill):
+    """毅力被动技能 - 受到致命伤害时恢复生命"""
+    
+    def __init__(self, heal_amount: int, name: str = "毅力", owner: Optional['Character'] = None):
+        """
+        初始化毅力被动技能
+        
+        Args:
+            heal_amount: 恢复的生命值
+            name: 技能名称
+            owner: 技能拥有者
+        """
+        super().__init__(
+            name=name,
+            owner=owner,
+            timing=TriggerTiming.OnLethalDamage,
+            description=f"受到致命伤害时恢复{heal_amount}点生命"
+        )
+        self.heal_amount = heal_amount
+    
+    def execute(self, game, **kwargs) -> None:
+        """
+        执行毅力效果
+        
+        Args:
+            game: 游戏实例
+            **kwargs: 必须包含'owner'（Buff拥有者）和'damage'（伤害对象）
+        """
+        if 'owner' not in kwargs:
+            return
+        
+        target = kwargs['owner']
+        
+        # 恢复生命
+        max_hp = target.get_max_hp()
+        target.current_hp = min(max_hp, target.current_hp + self.heal_amount)
+        
+        # 如果恢复后还活着，设置存活状态
+        if target.current_hp > 0:
+            target.is_alive = True
+        
+        # 移除毅力buff（一次性效果）
+        if hasattr(target, 'buffs'):
+            # 找到并移除这个毅力buff
+            for buff in target.buffs[:]:
+                if isinstance(buff, GritBuff):
+                    target.buffs.remove(buff)
+                    break
+
+
+class GritBuff(PassiveBuff):
+    """毅力Buff - 受到致命伤害时恢复生命并解除"""
+    
+    def __init__(self, heal_amount: int = 10, duration: int = 3, source: Optional['Character'] = None):
+        """
+        初始化毅力Buff
+        
+        Args:
+            heal_amount: 恢复的生命值
+            duration: 持续回合数
+            source: Buff来源
+        """
+        # 创建占位符owner
+        placeholder = type('PlaceholderOwner', (), {'name': '毅力'})()
+        
+        # 创建被动技能
+        passive_skill = GritPassiveSkill(
+            heal_amount=heal_amount,
+            name="毅力效果",
+            owner=placeholder
+        )
+        
+        super().__init__(
+            passive_skill=passive_skill,
+            name="毅力",
+            source=source,
+            duration=duration,
+            is_dispellable=True,
+            timing=BuffTiming.InTurn,
+            is_beneficial=True
+        )
+
+
+class InvinciblePassiveSkill(PassiveSkill):
+    """无敌被动技能 - 受到伤害前免疫"""
+    
+    def __init__(self, name: str = "无敌", owner: Optional['Character'] = None):
+        """
+        初始化无敌被动技能
+        
+        Args:
+            name: 技能名称
+            owner: 技能拥有者
+        """
+        super().__init__(
+            name=name,
+            owner=owner,
+            timing=TriggerTiming.BeforeDamage,
+            description="免疫所有伤害"
+        )
+    
+    def execute(self, game, **kwargs) -> None:
+        """
+        执行无敌效果
+        
+        Args:
+            game: 游戏实例
+            **kwargs: 必须包含'damage'（伤害对象）
+        """
+        if 'damage' not in kwargs:
+            return
+        
+        # 将伤害设置为0
+        damage = kwargs['damage']
+        damage.amount = 0
+
+
+class InvincibleBuff(PassiveBuff):
+    """无敌Buff - 免疫所有伤害"""
+    
+    def __init__(self, duration: int = 1, source: Optional['Character'] = None):
+        """
+        初始化无敌Buff
+        
+        Args:
+            duration: 持续回合数
+            source: Buff来源
+        """
+        # 创建占位符owner
+        placeholder = type('PlaceholderOwner', (), {'name': '无敌'})()
+        
+        # 创建被动技能
+        passive_skill = InvinciblePassiveSkill(
+            name="无敌效果",
+            owner=placeholder
+        )
+        
+        super().__init__(
+            passive_skill=passive_skill,
+            name="无敌",
+            source=source,
+            duration=duration,
+            is_dispellable=True,
+            timing=BuffTiming.InTurn,
+            is_beneficial=True
+        )

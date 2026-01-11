@@ -27,8 +27,9 @@ class TriggerTiming(Enum):
     TurnEnd = "turn_end"                  # 回合结束时
     BeforeAttacked = "before_attacked"    # 受到攻击时（造成伤害前）
     AfterDamaged = "after_damaged"        # 受到伤害后
-    AfterLethalDamage = "after_lethal"    # 受到致命伤后
-    BeforeDeath = "before_death"          # 即将死亡时
+    OnLethalDamage = "on_lethal_damage"   # 受到致命伤时（不一定会死亡）
+    BeforeDeath = "before_death"          # 即将死亡时（确定会死亡）
+    BeforeDamage = "before_damage"        # 受到伤害前（可修改伤害值）
     AfterDealDamage = "after_deal_damage" # 造成伤害时
     AfterKill = "after_kill"              # 击杀时
     AfterMove = "after_move"              # 移动后

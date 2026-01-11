@@ -189,6 +189,9 @@ class Game:
                 from ..map.effects import TerrainEffects
                 TerrainEffects.apply_trigger_event(self, self.battle_map, character, x, y)
         
+        # 更新行为追踪
+        character.turn_actions['moved'] = True
+        
         # 触发移动后事件
         self._trigger_timing(character, TriggerTiming.AfterMove, old_pos=old_pos, new_pos=(x, y))
         
@@ -557,6 +560,105 @@ class Game:
             target.remove_buff(buff)
         return debuffs
     
+    # ========== 召唤物相关接口 ==========
+    
+    def summon_character(
+        self,
+        summoner: Character,
+        summon: Character,
+        x: int,
+        y: int,
+        duration: Optional[int] = None,
+        max_distance: Optional[int] = None
+    ) -> bool:
+        """
+        召唤角色到战场
+        
+        Args:
+            summoner: 召唤者
+            summon: 召唤物
+            x, y: 召唤位置
+            duration: 持续回合数（None表示永久）
+            max_distance: 与召唤者的最大距离（None表示无限制）
+        
+        Returns:
+            是否成功召唤
+        """
+        # 检查位置是否可用
+        if self.get_character_at(x, y) is not None:
+            return False
+        
+        # 设置召唤物属性
+        summon.is_summon = True
+        summon.summoner = summoner
+        summon.summon_duration = duration
+        summon.max_distance_from_summoner = max_distance
+        
+        # 将召唤物加入召唤者的阵营
+        if summoner.faction:
+            summoner.faction.add_character(summon)
+        
+        # 将召唤物添加到召唤者的召唤列表
+        summoner.summons.append(summon)
+        
+        # 放置召唤物
+        self.place_character(summon, x, y)
+        
+        return True
+    
+    def remove_summon(self, summon: Character) -> None:
+        """
+        移除召唤物
+        
+        Args:
+            summon: 召唤物
+        """
+        if not summon.is_summon:
+            return
+        
+        # 从召唤者的召唤列表中移除
+        if summon.summoner and summon in summon.summoner.summons:
+            summon.summoner.summons.remove(summon)
+        
+        # 从阵营中移除
+        if summon.faction:
+            summon.faction.remove_character(summon)
+        
+        # 从位置记录中移除
+        if summon in self.character_positions:
+            del self.character_positions[summon]
+        
+        # 标记为死亡
+        summon.is_alive = False
+    
+    def update_summons(self, character: Character) -> None:
+        """
+        更新角色的所有召唤物
+        
+        Args:
+            character: 召唤者
+        """
+        summons_to_remove = []
+        
+        for summon in character.summons[:]:
+            # 更新持续时间
+            if summon.summon_duration is not None:
+                summon.summon_duration -= 1
+                if summon.summon_duration <= 0:
+                    summons_to_remove.append(summon)
+                    continue
+            
+            # 检查距离限制
+            if summon.max_distance_from_summoner is not None:
+                distance = self.get_distance(character, summon)
+                if distance > summon.max_distance_from_summoner:
+                    summons_to_remove.append(summon)
+                    continue
+        
+        # 移除过期或超距离的召唤物
+        for summon in summons_to_remove:
+            self.remove_summon(summon)
+    
     # ========== 伤害和治疗接口 ==========
     
     def MakeAttack(self, source: Character, target: Character, amount: float) -> float:
@@ -571,6 +673,9 @@ class Game:
         Returns:
             实际造成的伤害
         """
+        # 更新行为追踪
+        source.turn_actions['used_basic_attack'] = True
+        
         # 触发受到攻击前事件
         self._trigger_timing(target, TriggerTiming.BeforeAttacked, source=source, amount=amount)
         
@@ -638,7 +743,8 @@ class Game:
             timing: 触发时机
             **kwargs: 触发参数
         """
-        # 触发被动Buff
+        # 触发被动Buff (传递owner参数)
+        kwargs.setdefault('owner', character)
         for buff in character.buffs:
             if isinstance(buff, PassiveBuff):
                 buff.trigger(self, timing, **kwargs)
@@ -683,6 +789,10 @@ class Game:
             character.reset_turn_state()
             character.update_buffs(BuffTiming.InTurn)
             self._trigger_timing(character, TriggerTiming.TurnStart)
+            
+            # 更新召唤物
+            if hasattr(character, 'summons') and character.summons:
+                self.update_summons(character)
             
             # 这里是回合内操作的位置
             # 在实际游戏中，这里会等待玩家输入或AI决策

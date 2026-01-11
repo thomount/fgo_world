@@ -8,7 +8,7 @@ import os
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
 
-from wargame.characters.altria import Altria
+from wargame.characters import Altria
 from wargame.engine.game import Game, Faction
 from wargame.base.character import Character
 from wargame.base.enums import Rarity, Direction

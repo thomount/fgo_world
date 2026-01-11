@@ -4,3 +4,11 @@
 numpy>=1.20.0
 scipy>=1.7.0
 matplotlib>=3.4.0
+
+# 战棋系统UI依赖
+pygame>=2.5.0
+pygame-gui>=0.6.9
+
+# 测试依赖
+pytest>=7.0.0
+pytest-cov>=4.0.0
