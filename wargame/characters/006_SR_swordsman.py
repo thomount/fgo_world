@@ -25,6 +25,20 @@ class Swordsman(Character):
             }
         )
         
+        # 设置灵基强化
+        self.ascension_bonuses = [
+            {'HP': 4},
+            {'HP': 4},
+            {'HP': 4, 'ATK': 1},
+            {'HP': 4},
+            {'HP': 4},
+            {'HP': 4, 'DEF': 1},
+            {'HP': 4},
+            {'HP': 4},
+            {'HP': 4, 'ATK': 1},
+            {'HP': 4, 'SPD': 1},
+        ]
+        
         # 普通攻击
         self.basic_attack = Skill.BasicAttack(
             name="斩击",

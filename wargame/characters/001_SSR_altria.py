@@ -34,6 +34,19 @@ class Altria(Character):
             }
         )
 
+        # 设置灵基强化
+        self.ascension_bonuses = [
+            {'HP': 5},
+            {'HP': 5},
+            {'HP': 5, 'ATK': 1},
+            {'HP': 5},
+            {'HP': 5},
+            {'HP': 5, 'DEF': 1},
+            {'HP': 5},
+            {'HP': 5},
+            {'HP': 5, 'ATK': 1},
+            {'HP': 5, 'SPD': 1},
+        ]
         
         self.basic_attack = Skill.BasicAttack(
             name = tr('altria_basic_attack'),
