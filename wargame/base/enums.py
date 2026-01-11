@@ -25,6 +25,7 @@ class TriggerTiming(Enum):
     """触发时机"""
     TurnStart = "turn_start"              # 回合开始时
     TurnEnd = "turn_end"                  # 回合结束时
+    BeforeAttack = "before_attack"        # 发动攻击前
     BeforeAttacked = "before_attacked"    # 受到攻击时（造成伤害前）
     AfterDamaged = "after_damaged"        # 受到伤害后
     OnLethalDamage = "on_lethal_damage"   # 受到致命伤时（不一定会死亡）
@@ -33,9 +34,9 @@ class TriggerTiming(Enum):
     AfterDealDamage = "after_deal_damage" # 造成伤害时
     AfterKill = "after_kill"              # 击杀时
     AfterMove = "after_move"              # 移动后
+    OnAttack = "on_attack"                # 攻击时（法球效果）
     AfterSkill = "after_skill"            # 使用技能后
     AfterUltimate = "after_ultimate"      # 使用宝具后
-    OnAttack = "on_attack"                # 攻击时（法球Buff用）
 
 
 class TargetType(Enum):

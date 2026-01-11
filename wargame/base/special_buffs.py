@@ -300,3 +300,71 @@ class InvincibleBuff(PassiveBuff):
             timing=BuffTiming.InTurn,
             is_beneficial=True
         )
+
+
+# ============================================================================
+# 攻击特性系统
+# ============================================================================
+
+class ArmorPiercePassiveSkill(PassiveSkill):
+    """无视防御被动技能 - 攻击时无视目标防御力"""
+    
+    def __init__(self, owner: Optional['Character'] = None):
+        """
+        初始化无视防御被动技能
+        
+        Args:
+            owner: 技能拥有者
+        """
+        super().__init__(
+            name="无视防御",
+            owner=owner,
+            timing=TriggerTiming.BeforeAttack,
+            description="攻击时无视目标防御力"
+        )
+    
+    def check_trigger(self, game, **kwargs) -> bool:
+        """检查是否触发无视防御效果"""
+        return 'target' in kwargs and 'attacker' in kwargs and kwargs['attacker'] == self.owner
+    
+    def execute(self, game, **kwargs) -> None:
+        """
+        无视防御效果在伤害计算中由引擎处理
+        此方法仅用于标记，实际效果在game.MakeAttack中检测此buff并跳过防御计算
+        """
+        pass
+
+
+class ArmorPierceBuff(PassiveBuff):
+    """
+    无视防御Buff - 攻击时无视目标防御力
+    
+    用法示例:
+        buff = ArmorPierceBuff(source=character, duration=2)
+        game.GiveBuff("无视防御", character, 2, buff)
+    """
+    
+    def __init__(self, source: 'Character', duration: int):
+        """
+        初始化无视防御Buff
+        
+        Args:
+            source: Buff来源
+            duration: 持续回合数
+        """
+        # 创建占位角色用于被动技能
+        from .character import Character
+        from .enums import Rarity
+        placeholder = Character("占位", "placeholder", Rarity.N)
+        
+        passive_skill = ArmorPiercePassiveSkill(owner=placeholder)
+        
+        super().__init__(
+            passive_skill=passive_skill,
+            name="无视防御",
+            source=source,
+            duration=duration,
+            is_dispellable=True,
+            timing=BuffTiming.InTurn,
+            is_beneficial=True
+        )

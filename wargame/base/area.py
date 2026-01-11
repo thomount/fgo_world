@@ -123,7 +123,74 @@ class Cross(Area):
             tiles.append((self.center_x, self.center_y - i))
         return tiles
 
+class DirectionalRectangle(Area):
+    """方向性矩形区域 - 以某点为中心，面向某个方向的矩形"""
+    
+    @staticmethod
+    def create(center_x: int, center_y: int, direction: 'Direction', length: int, width: int) -> 'Rectangle':
+        """
+        创建方向性矩形
+        
+        Args:
+            center_x, center_y: 中心点坐标（位于矩形宽边中心）
+            direction: 延伸方向（Up/Down/Left/Right）
+            length: 沿方向的长度
+            width: 垂直于方向的宽度（中心点两侧各width格，总宽度2*width+1）
+        
+        Returns:
+            Rectangle对象
+        
+        示例：
+            # 从(5,5)向右延伸5格，宽度为1（上下各1格，总宽3）
+            # 实际覆盖: x=5~9, y=4~6
+            DirectionalRectangle.create(5, 5, Direction.Right, 5, 1)
+        """
+        from wargame.base.enums import Direction
+        
+        # Right: x从center到center+length-1，y在center±width
+        if direction == Direction.Right:
+            return Rectangle(
+                x1=center_x,
+                y1=center_y - width,
+                x2=center_x + length - 1,
+                y2=center_y + width
+            )
+        # Left: x从center-length+1到center，y在center±width
+        elif direction == Direction.Left:
+            return Rectangle(
+                x1=center_x - length + 1,
+                y1=center_y - width,
+                x2=center_x,
+                y2=center_y + width
+            )
+        # Up: y从center-length+1到center，x在center±width
+        elif direction == Direction.Up:
+            return Rectangle(
+                x1=center_x - width,
+                y1=center_y - length + 1,
+                x2=center_x + width,
+                y2=center_y
+            )
+        # Down: y从center到center+length-1，x在center±width
+        elif direction == Direction.Down:
+            return Rectangle(
+                x1=center_x - width,
+                y1=center_y,
+                x2=center_x + width,
+                y2=center_y + length - 1
+            )
+        else:
+            # 默认返回单点矩形
+            return Rectangle(
+                x1=center_x,
+                y1=center_y,
+                x2=center_x,
+                y2=center_y
+            )
+
+
 # 为了兼容示例代码，添加到Area命名空间
 Area.Rectangle = Rectangle
 Area.Circle = Circle
 Area.Cross = Cross
+Area.DirectionalRectangle = DirectionalRectangle

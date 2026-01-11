@@ -131,47 +131,14 @@ class Altria(Character):
                 self_pos = game.get_character_position(self.owner)
                 direction = target  # 假设target就是方向
 
-                # 与 Right 分支对称：
-                # Right: x 从 self_pos[0] 到 self_pos[0]+length-1，y 在 self_pos[1] +/- width
-                if direction == Direction.Right:
-                    area = Area.Rectangle(
-                        x1 = self_pos[0],
-                        y1 = self_pos[1] - width,
-                        x2 = self_pos[0] + length - 1,
-                        y2 = self_pos[1] + width
-                    )
-                # Left: 镜像 Right（x 负方向延伸）
-                elif direction == Direction.Left:
-                    area = Area.Rectangle(
-                        x1 = self_pos[0] - length + 1,
-                        y1 = self_pos[1] - width,
-                        x2 = self_pos[0],
-                        y2 = self_pos[1] + width
-                    )
-                # Up: y 负方向延伸，x 在 self_pos[0] +/- width
-                elif direction == Direction.Up:
-                    area = Area.Rectangle(
-                        x1 = self_pos[0] - width,
-                        y1 = self_pos[1] - length + 1,
-                        x2 = self_pos[0] + width,
-                        y2 = self_pos[1]
-                    )
-                # Down: 镜像 Up（y 正方向延伸）
-                elif direction == Direction.Down:
-                    area = Area.Rectangle(
-                        x1 = self_pos[0] - width,
-                        y1 = self_pos[1],
-                        x2 = self_pos[0] + width,
-                        y2 = self_pos[1] + length - 1
-                    )
-                else:
-                    area = Area.Rectangle(
-                        x1 = self_pos[0],
-                        y1 = self_pos[1],
-                        x2 = self_pos[0],
-                        y2 = self_pos[1]
-                    )
-                return area
+                # 使用通用的DirectionalRectangle方法
+                return Area.DirectionalRectangle.create(
+                    center_x=self_pos[0],
+                    center_y=self_pos[1],
+                    direction=direction,
+                    length=length,
+                    width=width
+                )
 
             def execute(self, game, target):
                 # 解除自身所有负面状态，每解除一个，本回合攻击+1

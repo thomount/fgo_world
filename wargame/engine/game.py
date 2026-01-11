@@ -682,9 +682,20 @@ class Game:
         # 触发攻击时事件（法球效果）
         self._trigger_timing(source, TriggerTiming.OnAttack, target=target, amount=amount)
         
-        # 计算实际伤害（考虑防御）
-        defense = target.get_stat('DEF')
-        actual_damage = max(1, amount - defense)
+        # 检查是否有无视防御buff
+        has_armor_pierce = False
+        from wargame.base.special_buffs import ArmorPierceBuff
+        for buff in source.buffs:
+            if isinstance(buff, ArmorPierceBuff):
+                has_armor_pierce = True
+                break
+        
+        # 计算实际伤害（考虑防御，除非有无视防御）
+        if has_armor_pierce:
+            actual_damage = max(1, amount)
+        else:
+            defense = target.get_stat('DEF')
+            actual_damage = max(1, amount - defense)
         
         # 造成伤害
         dealt_damage = target.take_damage(actual_damage)

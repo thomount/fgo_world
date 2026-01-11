@@ -12,9 +12,9 @@ from .control_buffs import (
     StunBuff, SilenceBuff, DisarmBuff, RootBuff, FearBuff, PhaseWalkBuff
 )
 from .special_buffs import (
-    BleedBuff, PoisonBuff, GritBuff, InvincibleBuff,
+    BleedBuff, PoisonBuff, GritBuff, InvincibleBuff, ArmorPierceBuff,
     DamageOverTimeBuff, DamageOverTimePassiveSkill,
-    GritPassiveSkill, InvinciblePassiveSkill
+    GritPassiveSkill, InvinciblePassiveSkill, ArmorPiercePassiveSkill
 )
 
 __all__ = [
@@ -25,7 +25,7 @@ __all__ = [
     'Character',
     'SkillValidator', 'DamageCalculator', 'HealCalculator',
     'StunBuff', 'SilenceBuff', 'DisarmBuff', 'RootBuff', 'FearBuff', 'PhaseWalkBuff',
-    'BleedBuff', 'PoisonBuff', 'GritBuff', 'InvincibleBuff',
+    'BleedBuff', 'PoisonBuff', 'GritBuff', 'InvincibleBuff', 'ArmorPierceBuff',
     'DamageOverTimeBuff', 'DamageOverTimePassiveSkill',
-    'GritPassiveSkill', 'InvinciblePassiveSkill'
+    'GritPassiveSkill', 'InvinciblePassiveSkill', 'ArmorPiercePassiveSkill'
 ]
