@@ -108,8 +108,17 @@ class Character:
         }
     
     def get_max_hp(self) -> float:
-        """获取最大生命值（基础+养成）"""
-        return self.base_stats['HP'] + self.training_stats['HP']
+        """获取最大生命值（基础+养成+Buff）"""
+        base_hp = self.base_stats['HP'] + self.training_stats['HP']
+        
+        # 应用HP Buff修改
+        hp_modifier = 0
+        if hasattr(self, 'buffs'):  # 初始化时buffs可能还未创建
+            for buff in self.buffs:
+                if isinstance(buff, StatsBuff):
+                    hp_modifier += buff.get_stat_modifier('HP', base_hp)
+        
+        return base_hp + hp_modifier
     
     def get_base_stat(self, stat_name: str) -> float:
         """

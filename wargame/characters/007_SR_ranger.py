@@ -47,9 +47,6 @@ class Ranger(Character):
             
             def execute(self, game, target: Character) -> None:
                 """执行陷阱效果"""
-                self.owner.turn_actions['used_skills'] = True
-                self.use()
-                
                 def_debuff, spd_debuff, bleed_dmg = self.level_data(
                     (2, 2, 3),
                     (2, 3, 4),
@@ -99,9 +96,6 @@ class Ranger(Character):
             
             def execute(self, game, target) -> None:
                 """执行箭雨效果"""
-                self.owner.turn_actions['used_ultimate'] = True
-                self.use()
-                
                 fixed_dmg, atk_rate = self.level_data(
                     (3, 1.5),
                     (4, 1.6),

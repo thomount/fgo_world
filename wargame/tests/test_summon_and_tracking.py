@@ -1,12 +1,12 @@
 """测试召唤物系统和行为追踪系统"""
-import pytest
+import unittest
 from wargame.engine.game import Game, Faction
 from wargame.base.character import Character
 from wargame.base.enums import Rarity, TriggerTiming
 from wargame.base.skill import PassiveSkill
 
 
-class TestSummonSystem:
+class TestSummonSystem(unittest.TestCase):
     """测试召唤物系统"""
     
     def test_summon_basic(self):
@@ -28,14 +28,14 @@ class TestSummonSystem:
         # 召唤
         result = game.summon_character(summoner, summon, 6, 5, duration=3, max_distance=5)
         
-        assert result is True
-        assert summon.is_summon is True
-        assert summon.summoner is summoner
-        assert summon.summon_duration == 3
-        assert summon.max_distance_from_summoner == 5
-        assert summon in summoner.summons
-        assert summon in faction.characters
-        assert game.get_character_at(6, 5) is summon
+        self.assertTrue(result)
+        self.assertTrue(summon.is_summon)
+        self.assertIs(summon.summoner, summoner)
+        self.assertEqual(summon.summon_duration, 3)
+        self.assertEqual(summon.max_distance_from_summoner, 5)
+        self.assertIn(summon, summoner.summons)
+        self.assertIn(summon, faction.characters)
+        self.assertIs(game.get_character_at(6, 5), summon)
     
     def test_summon_duration_countdown(self):
         """测试召唤物持续时间倒计时"""
@@ -55,14 +55,14 @@ class TestSummonSystem:
         
         # 第一次更新
         game.update_summons(summoner)
-        assert summon.summon_duration == 1
-        assert summon.is_alive is True
+        self.assertEqual(summon.summon_duration, 1)
+        self.assertTrue(summon.is_alive)
         
         # 第二次更新，应该被移除
         game.update_summons(summoner)
-        assert summon.is_alive is False
-        assert summon not in summoner.summons
-        assert game.get_character_at(6, 5) is None
+        self.assertFalse(summon.is_alive)
+        self.assertNotIn(summon, summoner.summons)
+        self.assertIsNone(game.get_character_at(6, 5))
     
     def test_summon_distance_limit(self):
         """测试召唤物距离限制"""
@@ -86,8 +86,8 @@ class TestSummonSystem:
         
         # 更新应该移除召唤物
         game.update_summons(summoner)
-        assert summon.is_alive is False
-        assert summon not in summoner.summons
+        self.assertFalse(summon.is_alive)
+        self.assertNotIn(summon, summoner.summons)
     
     def test_summon_permanent(self):
         """测试永久召唤物（无持续时间和距离限制）"""
@@ -111,8 +111,8 @@ class TestSummonSystem:
             game.update_summons(summoner)
         
         # 应该仍然存活
-        assert summon.is_alive is True
-        assert summon in summoner.summons
+        self.assertTrue(summon.is_alive)
+        self.assertIn(summon, summoner.summons)
     
     def test_summon_occupied_position(self):
         """测试召唤到被占用的位置"""
@@ -135,11 +135,11 @@ class TestSummonSystem:
         # 尝试召唤到被占用的位置
         result = game.summon_character(summoner, summon, 6, 5)
         
-        assert result is False
-        assert summon not in faction.characters
+        self.assertFalse(result)
+        self.assertNotIn(summon, faction.characters)
 
 
-class TestActionTracking:
+class TestActionTracking(unittest.TestCase):
     """测试行为追踪系统"""
     
     def test_basic_attack_tracking(self):
@@ -158,13 +158,13 @@ class TestActionTracking:
         game.place_character(target, 6, 5)
         
         # 初始状态
-        assert attacker.turn_actions['used_basic_attack'] is False
+        self.assertFalse(attacker.turn_actions['used_basic_attack'])
         
         # 进行攻击
         game.MakeAttack(attacker, target, 10)
         
         # 检查追踪
-        assert attacker.turn_actions['used_basic_attack'] is True
+        self.assertTrue(attacker.turn_actions['used_basic_attack'])
     
     def test_move_tracking(self):
         """测试移动行为追踪"""
@@ -178,13 +178,13 @@ class TestActionTracking:
         game.place_character(character, 5, 5)
         
         # 初始状态
-        assert character.turn_actions['moved'] is False
+        self.assertFalse(character.turn_actions['moved'])
         
         # 移动
         game.move_character(character, 6, 6)
         
         # 检查追踪
-        assert character.turn_actions['moved'] is True
+        self.assertTrue(character.turn_actions['moved'])
     
     def test_turn_reset(self):
         """测试回合重置清空行为追踪"""
@@ -205,17 +205,17 @@ class TestActionTracking:
         game.place_character(target, 7, 6)
         game.MakeAttack(character, target, 10)
         
-        assert character.turn_actions['moved'] is True
-        assert character.turn_actions['used_basic_attack'] is True
+        self.assertTrue(character.turn_actions['moved'])
+        self.assertTrue(character.turn_actions['used_basic_attack'])
         
         # 重置回合
         character.reset_turn_state()
         
         # 检查已清空
-        assert character.turn_actions['moved'] is False
-        assert character.turn_actions['used_basic_attack'] is False
-        assert character.turn_actions['used_skills'] is False
-        assert character.turn_actions['used_ultimate'] is False
+        self.assertFalse(character.turn_actions['moved'])
+        self.assertFalse(character.turn_actions['used_basic_attack'])
+        self.assertFalse(character.turn_actions['used_skills'])
+        self.assertFalse(character.turn_actions['used_ultimate'])
     
     def test_skill_tracking_by_passive(self):
         """测试通过被动技能检测技能使用（模拟忍者隐身）"""
@@ -256,14 +256,14 @@ class TestActionTracking:
         # 测试1：未行动，应该触发隐身
         passive.triggered = False
         game._trigger_timing(character, TriggerTiming.TurnEnd)
-        assert passive.triggered is True
+        self.assertTrue(passive.triggered)
         
         # 测试2：移动后，不应该触发
         character.reset_turn_state()
         passive.triggered = False
         game.move_character(character, 6, 6)
         game._trigger_timing(character, TriggerTiming.TurnEnd)
-        assert passive.triggered is False
+        self.assertFalse(passive.triggered)
         
         # 测试3：攻击后，不应该触发
         character.reset_turn_state()
@@ -274,4 +274,4 @@ class TestActionTracking:
         game.place_character(target, 7, 6)
         game.MakeAttack(character, target, 10)
         game._trigger_timing(character, TriggerTiming.TurnEnd)
-        assert passive.triggered is False
+        self.assertFalse(passive.triggered)

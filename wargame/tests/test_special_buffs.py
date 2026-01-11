@@ -2,7 +2,7 @@
 特殊Buff系统测试
 """
 
-import pytest
+import unittest
 from wargame.base import (
     Character, Rarity, TriggerTiming,
     BleedBuff, PoisonBuff, GritBuff, InvincibleBuff
@@ -10,7 +10,7 @@ from wargame.base import (
 from wargame.engine.game import Game
 
 
-class TestDamageOverTimeBufss:
+class TestDamageOverTimeBufss(unittest.TestCase):
     """持续伤害Buff测试"""
     
     def test_bleed_buff_basic(self):
@@ -27,8 +27,8 @@ class TestDamageOverTimeBufss:
         bleed.trigger(game, TriggerTiming.TurnStart, owner=char)
         
         # 验证生命值减少
-        assert char.current_hp == 97
-        assert char.is_alive
+        self.assertEqual(char.current_hp, 97)
+        self.assertTrue(char.is_alive)
     
     def test_poison_buff_basic(self):
         """测试剧毒Buff基础功能"""
@@ -44,8 +44,8 @@ class TestDamageOverTimeBufss:
         poison.trigger(game, TriggerTiming.TurnStart, owner=char)
         
         # 验证生命值减少
-        assert char.current_hp == 95
-        assert char.is_alive
+        self.assertEqual(char.current_hp, 95)
+        self.assertTrue(char.is_alive)
     
     def test_dot_kills_character(self):
         """测试持续伤害可以击杀角色"""
@@ -61,8 +61,8 @@ class TestDamageOverTimeBufss:
         bleed.trigger(game, TriggerTiming.TurnStart, owner=char)
         
         # 验证角色死亡
-        assert char.current_hp == 0
-        assert not char.is_alive
+        self.assertEqual(char.current_hp, 0)
+        self.assertTrue(not char.is_alive)
     
     def test_multiple_dot_buffs(self):
         """测试多个持续伤害Buff叠加"""
@@ -81,7 +81,7 @@ class TestDamageOverTimeBufss:
         poison.trigger(game, TriggerTiming.TurnStart, owner=char)
         
         # 验证伤害叠加（3+5=8）
-        assert char.current_hp == 92
+        self.assertEqual(char.current_hp, 92)
     
     def test_dot_buff_duration(self):
         """测试持续伤害Buff的持续时间"""
@@ -92,16 +92,16 @@ class TestDamageOverTimeBufss:
         char.add_buff(bleed)
         
         # 第一回合
-        assert bleed.duration == 2
+        self.assertEqual(bleed.duration, 2)
         bleed.update_duration()
-        assert bleed.duration == 1
+        self.assertEqual(bleed.duration, 1)
         
         # 第二回合
         bleed.update_duration()
-        assert bleed.duration == 0
+        self.assertEqual(bleed.duration, 0)
 
 
-class TestProtectionBuffs:
+class TestProtectionBuffs(unittest.TestCase):
     """防护类Buff测试"""
     
     def test_grit_buff_basic(self):
@@ -122,11 +122,11 @@ class TestProtectionBuffs:
         grit.trigger(game, TriggerTiming.OnLethalDamage, owner=char)
         
         # 验证恢复生命
-        assert char.current_hp == 10
-        assert char.is_alive
+        self.assertEqual(char.current_hp, 10)
+        self.assertTrue(char.is_alive)
         
         # 验证毅力buff被移除
-        assert grit not in char.buffs
+        self.assertNotIn(grit, char.buffs)
     
     def test_grit_buff_not_exceed_max_hp(self):
         """测试毅力Buff恢复不超过最大生命值"""
@@ -145,7 +145,7 @@ class TestProtectionBuffs:
         grit.trigger(game, TriggerTiming.OnLethalDamage, owner=char)
         
         # 验证生命值不超过最大值
-        assert char.current_hp == 100
+        self.assertEqual(char.current_hp, 100)
     
     def test_invincible_buff_basic(self):
         """测试无敌Buff基础功能"""
@@ -168,7 +168,7 @@ class TestProtectionBuffs:
         invincible.trigger(game, TriggerTiming.BeforeDamage, damage=damage)
         
         # 验证伤害被免疫
-        assert damage.amount == 0
+        self.assertEqual(damage.amount, 0)
     
     def test_invincible_buff_duration(self):
         """测试无敌Buff的持续时间"""
@@ -178,34 +178,34 @@ class TestProtectionBuffs:
         invincible = InvincibleBuff(duration=1)
         char.add_buff(invincible)
         
-        assert invincible.duration == 1
-        assert invincible.is_beneficial
-        assert not invincible.is_dispellable or invincible.is_dispellable  # 可驱散
+        self.assertEqual(invincible.duration, 1)
+        self.assertTrue(invincible.is_beneficial)
+        self.assertTrue(not invincible.is_dispellable or invincible.is_dispellable)  # 可驱散
 
 
-class TestBuffProperties:
+class TestBuffProperties(unittest.TestCase):
     """Buff属性测试"""
     
     def test_bleed_is_debuff(self):
         """测试流血是减益"""
         bleed = BleedBuff(damage_per_turn=3)
-        assert not bleed.is_beneficial
-        assert bleed.is_dispellable
+        self.assertTrue(not bleed.is_beneficial)
+        self.assertTrue(bleed.is_dispellable)
     
     def test_poison_is_debuff(self):
         """测试剧毒是减益"""
         poison = PoisonBuff(damage_per_turn=5)
-        assert not poison.is_beneficial
-        assert poison.is_dispellable
+        self.assertTrue(not poison.is_beneficial)
+        self.assertTrue(poison.is_dispellable)
     
     def test_grit_is_buff(self):
         """测试毅力是增益"""
         grit = GritBuff(heal_amount=10)
-        assert grit.is_beneficial
-        assert grit.is_dispellable
+        self.assertTrue(grit.is_beneficial)
+        self.assertTrue(grit.is_dispellable)
     
     def test_invincible_is_buff(self):
         """测试无敌是增益"""
         invincible = InvincibleBuff()
-        assert invincible.is_beneficial
-        assert invincible.is_dispellable
+        self.assertTrue(invincible.is_beneficial)
+        self.assertTrue(invincible.is_dispellable)

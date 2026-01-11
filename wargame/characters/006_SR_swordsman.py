@@ -110,11 +110,7 @@ class Swordsman(Character):
                 for enemy in enemies:
                     fixed = self.level_data(5, 6, 7, 8, 10)
                     multiplier = self.level_data(2.0, 2.2, 2.4, 2.6, 3.0)
-                    damage = fixed + multiplier * self.owner.get_stat('ATK') - enemy.get_stat('DEF')
-                    damage = max(1, damage)
+                    damage = fixed + multiplier * self.owner.get_stat('ATK')
                     game.MakeAttack(self.owner, enemy, damage)
-                
-                # 标记使用了宝具
-                self.owner.turn_actions['used_ultimate'] = True
         
         self.ultimate_skills = [WhirlwindSlash(self)]

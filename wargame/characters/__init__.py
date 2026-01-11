@@ -30,5 +30,6 @@ def _load_character_module(filename, class_name):
 Altria = _load_character_module("001_SSR_altria.py", "Altria")
 Swordsman = _load_character_module("006_SR_swordsman.py", "Swordsman")
 Ranger = _load_character_module("007_SR_ranger.py", "Ranger")
+Beastmaster = _load_character_module("008_SR_beastmaster.py", "Beastmaster")
 
-__all__ = ['Altria', 'Swordsman', 'Ranger']
+__all__ = ['Altria', 'Swordsman', 'Ranger', 'Beastmaster']

@@ -1,7 +1,7 @@
 """
 测试技能系统扩展功能
 """
-import pytest
+import unittest
 from wargame.engine.game import Game, Faction
 from wargame.base.character import Character
 from wargame.base.enums import Rarity, Direction, TriggerTiming
@@ -50,7 +50,7 @@ class SimpleSkill(ActiveSkill):
         pass
 
 
-class TestActionFlags:
+class TestActionFlags(unittest.TestCase):
     """测试行动控制标志"""
     
     def test_reset_action_flags(self):
@@ -65,9 +65,9 @@ class TestActionFlags:
         # 重置
         char.reset_action_flags()
         
-        assert char.can_act == True
-        assert char.can_move == True
-        assert char.can_use_skills == True
+        self.assertEqual(char.can_act, True)
+        self.assertEqual(char.can_move, True)
+        self.assertEqual(char.can_use_skills, True)
     
     def test_reset_turn_state_resets_flags(self):
         """测试回合状态重置也会重置行动标志"""
@@ -78,11 +78,11 @@ class TestActionFlags:
         
         char.reset_turn_state()
         
-        assert char.can_act == True
-        assert char.can_use_skills == True
+        self.assertEqual(char.can_act, True)
+        self.assertEqual(char.can_use_skills, True)
 
 
-class TestSkillValidator:
+class TestSkillValidator(unittest.TestCase):
     """测试技能验证器"""
     
     def test_can_use_skill_basic(self):
@@ -96,13 +96,13 @@ class TestSkillValidator:
         
         # 初始状态可以使用
         can_use, reason = validator.can_use_skill(char, skill, game)
-        assert can_use == True
+        self.assertEqual(can_use, True)
         
         # 使用技能后进入冷却
         skill.use()
-        assert skill.current_cooldown == 2
+        self.assertEqual(skill.current_cooldown, 2)
         can_use, reason = validator.can_use_skill(char, skill, game)
-        assert can_use == False
+        self.assertEqual(can_use, False)
     
     def test_can_use_skill_on_cooldown(self):
         """测试技能冷却中"""
@@ -116,19 +116,19 @@ class TestSkillValidator:
         # 使用技能
         skill.use()
         can_use, _ = validator.can_use_skill(char, skill, game)
-        assert can_use == False
+        self.assertEqual(can_use, False)
         
         # 冷却1回合
         skill.update_cooldown()
-        assert skill.current_cooldown == 1
+        self.assertEqual(skill.current_cooldown, 1)
         can_use, _ = validator.can_use_skill(char, skill, game)
-        assert can_use == False
+        self.assertEqual(can_use, False)
         
         # 冷却完成
         skill.update_cooldown()
-        assert skill.current_cooldown == 0
+        self.assertEqual(skill.current_cooldown, 0)
         can_use, _ = validator.can_use_skill(char, skill, game)
-        assert can_use == True
+        self.assertEqual(can_use, True)
     
     def test_can_use_skill_silenced(self):
         """测试被沉默时无法使用技能"""
@@ -143,12 +143,12 @@ class TestSkillValidator:
         
         # 被沉默时无法使用技能
         can_use, _ = validator.can_use_skill(char, skill, game)
-        assert can_use == False
+        self.assertEqual(can_use, False)
         
         # 恢复后可以使用
         char.can_use_skills = True
         can_use, _ = validator.can_use_skill(char, skill, game)
-        assert can_use == True
+        self.assertEqual(can_use, True)
     
     def test_can_use_basic_attack(self):
         """测试普攻使用检查"""
@@ -156,7 +156,7 @@ class TestSkillValidator:
         
         validator = SkillValidator()
         can_use, _ = validator.can_use_basic_attack(char)
-        assert can_use == True
+        self.assertEqual(can_use, True)
     
     def test_can_use_basic_attack_disarmed(self):
         """测试被缴械时无法普攻"""
@@ -166,10 +166,10 @@ class TestSkillValidator:
         
         validator = SkillValidator()
         can_use, _ = validator.can_use_basic_attack(char)
-        assert can_use == False
+        self.assertEqual(can_use, False)
 
 
-class TestDamageCalculator:
+class TestDamageCalculator(unittest.TestCase):
     """测试伤害计算"""
     
     def test_calculate_damage_basic(self):
@@ -182,7 +182,7 @@ class TestDamageCalculator:
             defender_def=30,
             damage_reduction=0.0
         )
-        assert damage == 20
+        self.assertEqual(damage, 20)
     
     def test_calculate_damage_with_reduction(self):
         """测试带减免的伤害计算"""
@@ -194,7 +194,7 @@ class TestDamageCalculator:
             defender_def=30,
             damage_reduction=0.5
         )
-        assert damage == 10
+        self.assertEqual(damage, 10)
     
     def test_calculate_damage_minimum(self):
         """测试最小伤害"""
@@ -206,7 +206,7 @@ class TestDamageCalculator:
             defender_def=50,
             damage_reduction=0.0
         )
-        assert damage == 1
+        self.assertEqual(damage, 1)
     
     def test_calculate_skill_damage(self):
         """测试技能伤害计算"""
@@ -223,10 +223,10 @@ class TestDamageCalculator:
             base_multiplier=2.0,
             fixed_damage=10
         )
-        assert damage == 80
+        self.assertEqual(damage, 80)
 
 
-class TestHealCalculator:
+class TestHealCalculator(unittest.TestCase):
     """测试治疗计算"""
     
     def test_calculate_heal(self):
@@ -245,10 +245,10 @@ class TestHealCalculator:
             fixed_heal=20,
             use_stat='MAG'
         )
-        assert heal == 80
+        self.assertEqual(heal, 80)
 
 
-class TestControlBuffs:
+class TestControlBuffs(unittest.TestCase):
     """测试控制效果Buff"""
     
     def test_stun_buff(self):
@@ -267,11 +267,11 @@ class TestControlBuffs:
         stun.trigger(game, TriggerTiming.TurnStart, owner=char)
         
         # 验证所有行动都被禁用
-        assert char.can_act == False
-        assert char.can_move == False
-        assert char.can_use_basic_attack == False
-        assert char.can_use_skills == False
-        assert char.can_use_ultimate == False
+        self.assertEqual(char.can_act, False)
+        self.assertEqual(char.can_move, False)
+        self.assertEqual(char.can_use_basic_attack, False)
+        self.assertEqual(char.can_use_skills, False)
+        self.assertEqual(char.can_use_ultimate, False)
     
     def test_silence_buff(self):
         """测试沉默Buff"""
@@ -285,11 +285,11 @@ class TestControlBuffs:
         silence.trigger(game, TriggerTiming.TurnStart, owner=char)
         
         # 只禁用技能
-        assert char.can_act == True
-        assert char.can_move == True
-        assert char.can_use_basic_attack == True
-        assert char.can_use_skills == False
-        assert char.can_use_ultimate == False
+        self.assertEqual(char.can_act, True)
+        self.assertEqual(char.can_move, True)
+        self.assertEqual(char.can_use_basic_attack, True)
+        self.assertEqual(char.can_use_skills, False)
+        self.assertEqual(char.can_use_ultimate, False)
     
     def test_disarm_buff(self):
         """测试缴械Buff"""
@@ -303,11 +303,11 @@ class TestControlBuffs:
         disarm.trigger(game, TriggerTiming.TurnStart, owner=char)
         
         # 禁用普攻和终极技能
-        assert char.can_act == True
-        assert char.can_move == True
-        assert char.can_use_basic_attack == False
-        assert char.can_use_skills == True
-        assert char.can_use_ultimate == False
+        self.assertEqual(char.can_act, True)
+        self.assertEqual(char.can_move, True)
+        self.assertEqual(char.can_use_basic_attack, False)
+        self.assertEqual(char.can_use_skills, True)
+        self.assertEqual(char.can_use_ultimate, False)
     
     def test_root_buff(self):
         """测试定身Buff"""
@@ -321,11 +321,11 @@ class TestControlBuffs:
         root.trigger(game, TriggerTiming.TurnStart, owner=char)
         
         # 只禁用移动
-        assert char.can_act == True
-        assert char.can_move == False
-        assert char.can_use_basic_attack == True
-        assert char.can_use_skills == True
-        assert char.can_use_ultimate == True
+        self.assertEqual(char.can_act, True)
+        self.assertEqual(char.can_move, False)
+        self.assertEqual(char.can_use_basic_attack, True)
+        self.assertEqual(char.can_use_skills, True)
+        self.assertEqual(char.can_use_ultimate, True)
     
     def test_phase_walk_buff(self):
         """测试穿行Buff"""
@@ -339,10 +339,10 @@ class TestControlBuffs:
         phase_walk.trigger(game, TriggerTiming.TurnStart, owner=char)
         
         # 启用无视地形
-        assert char.ignore_terrain == True
+        self.assertEqual(char.ignore_terrain, True)
 
 
-class TestDisplacementEffects:
+class TestDisplacementEffects(unittest.TestCase):
     """测试位移效果"""
     
     def test_teleport_character(self):
@@ -357,8 +357,8 @@ class TestDisplacementEffects:
         # 瞬移到新位置
         result = game.teleport_character(char, 8, 8)
         
-        assert result == True
-        assert game.get_character_position(char) == (8, 8)
+        self.assertEqual(result, True)
+        self.assertEqual(game.get_character_position(char), (8, 8))
     
     def test_teleport_occupied(self):
         """测试瞬移到被占据的位置"""
@@ -375,8 +375,8 @@ class TestDisplacementEffects:
         # 无法瞬移到已占据位置
         result = game.teleport_character(char1, 8, 8)
         
-        assert result == False
-        assert game.get_character_position(char1) == (5, 5)
+        self.assertEqual(result, False)
+        self.assertEqual(game.get_character_position(char1), (5, 5))
     
     def test_push_character(self):
         """测试推动角色"""
@@ -390,8 +390,8 @@ class TestDisplacementEffects:
         # 向右推动2格
         final_pos = game.push_character(char, Direction.Right, 2)
         
-        assert final_pos == (7, 5)
-        assert game.get_character_position(char) == (7, 5)
+        self.assertEqual(final_pos, (7, 5))
+        self.assertEqual(game.get_character_position(char), (7, 5))
     
     def test_push_character_blocked(self):
         """测试推动遇到障碍"""
@@ -409,8 +409,8 @@ class TestDisplacementEffects:
         final_pos = game.push_character(char1, Direction.Right, 3)
         
         # 应该停在(6,5)，char2前面
-        assert final_pos == (6, 5)
-        assert game.get_character_position(char1) == (6, 5)
+        self.assertEqual(final_pos, (6, 5))
+        self.assertEqual(game.get_character_position(char1), (6, 5))
     
     def test_swap_positions(self):
         """测试交换位置"""
@@ -427,6 +427,6 @@ class TestDisplacementEffects:
         # 交换位置
         result = game.swap_positions(char1, char2)
         
-        assert result == True
-        assert game.get_character_position(char1) == (8, 8)
-        assert game.get_character_position(char2) == (5, 5)
+        self.assertEqual(result, True)
+        self.assertEqual(game.get_character_position(char1), (8, 8))
+        self.assertEqual(game.get_character_position(char2), (5, 5))
