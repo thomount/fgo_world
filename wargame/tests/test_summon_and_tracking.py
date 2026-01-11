@@ -161,7 +161,7 @@ class TestActionTracking(unittest.TestCase):
         self.assertFalse(attacker.turn_actions['used_basic_attack'])
         
         # 进行攻击
-        game.MakeAttack(attacker, target, 10)
+        game.make_attack(attacker, target, 10)
         
         # 检查追踪
         self.assertTrue(attacker.turn_actions['used_basic_attack'])
@@ -203,7 +203,7 @@ class TestActionTracking(unittest.TestCase):
                          base_stats={'HP': 100, 'ATK': 5, 'DEF': 1, 'SPD': 2, 'RNG': 1})
         faction.add_character(target)
         game.place_character(target, 7, 6)
-        game.MakeAttack(character, target, 10)
+        game.make_attack(character, target, 10)
         
         self.assertTrue(character.turn_actions['moved'])
         self.assertTrue(character.turn_actions['used_basic_attack'])
@@ -234,20 +234,20 @@ class TestActionTracking(unittest.TestCase):
             def __init__(self, owner):
                 super().__init__("隐身", owner, TriggerTiming.TurnEnd)
             
-            def check_trigger(self, game, **kwargs) -> bool:
+            def check_trigger(self, game, timing, **kwargs) -> bool:
                 # 只有未行动才触发
                 return (not self.owner.turn_actions['used_basic_attack'] and
                        not self.owner.turn_actions['used_skills'] and
                        not self.owner.turn_actions['used_ultimate'] and
                        not self.owner.turn_actions['moved'])
             
-            def execute(self, game, **kwargs) -> None:
+            def execute(self, game, timing, **kwargs) -> None:
                 # 这里可以添加隐身buff
                 self.triggered = True
         
         passive = StealthPassive(character)
         # 通过PassiveBuff添加被动技能
-        buff = PassiveBuff(passive, "隐身Buff", character, duration=999, is_beneficial=True)
+        buff = PassiveBuff(passive, "隐身Buff", character, duration=1, is_beneficial=True, is_permanent=True)
         character.add_buff(buff)
         
         faction.add_character(character)
@@ -272,6 +272,6 @@ class TestActionTracking(unittest.TestCase):
                          base_stats={'HP': 100, 'ATK': 5, 'DEF': 1, 'SPD': 2, 'RNG': 1})
         faction.add_character(target)
         game.place_character(target, 7, 6)
-        game.MakeAttack(character, target, 10)
+        game.make_attack(character, target, 10)
         game._trigger_timing(character, TriggerTiming.TurnEnd)
         self.assertFalse(passive.triggered)

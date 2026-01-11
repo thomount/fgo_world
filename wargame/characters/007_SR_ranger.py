@@ -54,7 +54,7 @@ class Ranger(Character):
                 )
                 
                 # 应用属性debuff
-                game.GiveBuff(
+                game.give_buff(
                     name="陷阱",
                     target=target,
                     turn_duration=3,
@@ -68,7 +68,7 @@ class Ranger(Character):
                 )
                 
                 # 应用流血
-                game.GiveBuff(
+                game.give_buff(
                     name="流血",
                     target=target,
                     turn_duration=3,
@@ -112,6 +112,6 @@ class Ranger(Character):
                 # 对每个敌人造成伤害
                 for enemy in enemies:
                     damage = fixed_dmg + self.owner.get_stat('ATK') * atk_rate
-                    game.MakeAttack(self.owner, enemy, damage)
+                    game.make_attack(self.owner, enemy, damage)
         
         self.ultimate_skills.append(ArrowRain(self))

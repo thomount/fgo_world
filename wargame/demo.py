@@ -81,7 +81,7 @@ def demo_basic_combat():
     print(" 阿尔托莉雅进行普通攻击 ".center(70, "-"))
     print("-"*70)
     
-    damage = game.MakeAttack(altria, enemy, altria.basic_attack.get_damage())
+    damage = game.make_attack(altria, enemy, altria.basic_attack.get_damage())
     print(f"\n造成伤害: {damage:.0f}")
     print_character_status(enemy)
 

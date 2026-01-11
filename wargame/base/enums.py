@@ -37,6 +37,8 @@ class TriggerTiming(Enum):
     OnAttack = "on_attack"                # 攻击时（法球效果）
     AfterSkill = "after_skill"            # 使用技能后
     AfterUltimate = "after_ultimate"      # 使用宝具后
+    AfterBasicAttack = "after_basic_attack"  # 使用普攻后
+    AfterSkillUse = "after_skill_use"        # 使用主动技能后
 
 
 class TargetType(Enum):

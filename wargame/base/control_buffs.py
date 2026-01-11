@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 class StunPassiveSkill(PassiveSkill):
     """眩晕被动技能"""
     
-    def execute(self, game: 'Game', **kwargs) -> None:
+    def execute(self, game: 'Game', timing, **kwargs) -> None:
         """在回合开始时禁用所有行动"""
         if 'owner' in kwargs:
             owner = kwargs['owner']
@@ -59,7 +59,7 @@ class StunBuff(PassiveBuff):
 class SilencePassiveSkill(PassiveSkill):
     """沉默被动技能"""
     
-    def execute(self, game: 'Game', **kwargs) -> None:
+    def execute(self, game: 'Game', timing, **kwargs) -> None:
         """在回合开始时禁用技能和宝具"""
         if 'owner' in kwargs:
             owner = kwargs['owner']
@@ -99,7 +99,7 @@ class SilenceBuff(PassiveBuff):
 class DisarmPassiveSkill(PassiveSkill):
     """缴械被动技能"""
     
-    def execute(self, game: 'Game', **kwargs) -> None:
+    def execute(self, game: 'Game', timing, **kwargs) -> None:
         """在回合开始时禁用普攻和宝具"""
         if 'owner' in kwargs:
             owner = kwargs['owner']
@@ -139,7 +139,7 @@ class DisarmBuff(PassiveBuff):
 class RootPassiveSkill(PassiveSkill):
     """定身被动技能"""
     
-    def execute(self, game: 'Game', **kwargs) -> None:
+    def execute(self, game: 'Game', timing, **kwargs) -> None:
         """在回合开始时禁用移动"""
         if 'owner' in kwargs:
             owner = kwargs['owner']
@@ -178,7 +178,7 @@ class RootBuff(PassiveBuff):
 class FearPassiveSkill(PassiveSkill):
     """恐惧被动技能"""
     
-    def execute(self, game: 'Game', **kwargs) -> None:
+    def execute(self, game: 'Game', timing, **kwargs) -> None:
         """在回合开始时禁用行动"""
         if 'owner' in kwargs:
             owner = kwargs['owner']
@@ -218,7 +218,7 @@ class FearBuff(PassiveBuff):
 class PhaseWalkPassiveSkill(PassiveSkill):
     """穿行被动技能"""
     
-    def execute(self, game: 'Game', **kwargs) -> None:
+    def execute(self, game: 'Game', timing, **kwargs) -> None:
         """在回合开始时启用无视地形"""
         if 'owner' in kwargs:
             owner = kwargs['owner']

@@ -103,16 +103,16 @@ class TestGame(unittest.TestCase):
         """测试Buff操作"""
         # 添加Buff
         buff = StatsBuff(stats={'ATK': 5}, duration=2, is_beneficial=True)
-        self.game.GiveBuff("攻击提升", self.char1, 2, buff)
+        self.game.give_buff("攻击提升", self.char1, 2, buff)
         
         self.assertEqual(len(self.char1.buffs), 1)
         self.assertEqual(self.char1.get_stat('ATK'), 20)  # 15 + 5
         
         # 移除减益
         debuff = StatsBuff(stats={'ATK': -3}, duration=2, is_beneficial=False)
-        self.game.GiveBuff("攻击降低", self.char1, 2, debuff)
+        self.game.give_buff("攻击降低", self.char1, 2, debuff)
         
-        removed = self.game.RemoveBuff(self.char1, count=1, beneficial=False)
+        removed = self.game.remove_buff(self.char1, count=1, beneficial=False)
         self.assertEqual(len(removed), 1)
         self.assertEqual(len(self.char1.buffs), 1)
     
@@ -122,7 +122,7 @@ class TestGame(unittest.TestCase):
         
         # char1攻击char2
         # 伤害 = ATK - DEF = 15 - 3 = 12
-        damage = self.game.MakeAttack(self.char1, self.char2, 15)
+        damage = self.game.make_attack(self.char1, self.char2, 15)
         
         self.assertEqual(damage, 12)
         self.assertEqual(self.char2.current_hp, initial_hp - 12)
@@ -131,7 +131,7 @@ class TestGame(unittest.TestCase):
         """测试治疗"""
         self.char1.current_hp = 50
         
-        healed = self.game.Heal(self.char1, self.char1, 30)
+        healed = self.game.heal(self.char1, self.char1, 30)
         
         self.assertEqual(healed, 30)
         self.assertEqual(self.char1.current_hp, 80)

@@ -126,7 +126,7 @@ class Beastmaster(Character):
                 )
                 
                 # 应用强化buff
-                game.GiveBuff(
+                game.give_buff(
                     name="幻狼变",
                     target=self.owner,
                     turn_duration=3,

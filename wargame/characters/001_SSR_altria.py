@@ -67,11 +67,11 @@ class Altria(Character):
                 return self.level_data(4, 4, 3)
 
             def execute(self, game, target):
-                game.RemoveBuff(
+                game.remove_buff(
                     target = self.owner,
                     count = self.level_data(1, 1, 2)
                 )
-                game.GiveBuff(
+                game.give_buff(
                     name = tr('altria_skill1_buff_name'),
                     target = self.owner,
                     turn_duration=1,
@@ -96,7 +96,7 @@ class Altria(Character):
                 return self.level_data(6, 6, 5)
             
             def execute(self, game, target):
-                game.GiveBuff(
+                game.give_buff(
                     name = tr('altria_skill2_buff_name'),
                     target = self.owner,
                     turn_duration=3,
@@ -142,8 +142,8 @@ class Altria(Character):
 
             def execute(self, game, target):
                 # 解除自身所有负面状态，每解除一个，本回合攻击+1
-                removed_debuff_cnt = len(game.RemoveAllDebuffs(self.owner))
-                game.GiveBuff(
+                removed_debuff_cnt = len(game.remove_all_debuffs(self.owner))
+                game.give_buff(
                     name = tr('altria_ultimate_buff_name'),
                     target = self.owner,
                     turn_duration=1,
@@ -161,7 +161,7 @@ class Altria(Character):
                 # 造成伤害
                 for tgt in targets:
                     damage = 10 + self.level_data(2.0, 2.5, 3.0, 3.5, 4.0) * self.owner.get_stat('ATK')
-                    game.MakeAttack(
+                    game.make_attack(
                         source = self.owner,
                         target = tgt,
                         amount = damage

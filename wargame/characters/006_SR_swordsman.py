@@ -56,7 +56,7 @@ class Swordsman(Character):
                     description="受到攻击后有概率反击"
                 )
             
-            def check_trigger(self, game, **kwargs):
+            def check_trigger(self, game, timing: TriggerTiming, **kwargs):
                 if 'source' not in kwargs:
                     return False
                 source = kwargs['source']
@@ -69,14 +69,14 @@ class Swordsman(Character):
                 counter_chance = self.level_data(0.1, 0.15, 0.2)
                 return random.random() < counter_chance
             
-            def execute(self, game, **kwargs):
+            def execute(self, game, timing: TriggerTiming, **kwargs):
                 if 'source' not in kwargs:
                     return
                 source = kwargs['source']
                 # 使用普攻进行反击
                 if self.owner.basic_attack and self.owner.basic_attack.can_use():
                     damage = self.owner.basic_attack.get_damage_multiplier() * self.owner.get_stat('ATK')
-                    game.MakeAttack(self.owner, source, damage)
+                    game.make_attack(self.owner, source, damage)
         
         self.passive_skills = [ParryPassive(self)]
         
@@ -111,6 +111,6 @@ class Swordsman(Character):
                     fixed = self.level_data(5, 6, 7, 8, 10)
                     multiplier = self.level_data(2.0, 2.2, 2.4, 2.6, 3.0)
                     damage = fixed + multiplier * self.owner.get_stat('ATK')
-                    game.MakeAttack(self.owner, enemy, damage)
+                    game.make_attack(self.owner, enemy, damage)
         
         self.ultimate_skills = [WhirlwindSlash(self)]

@@ -98,8 +98,13 @@ class BasicAttack(Skill):
             game: 游戏实例
             target: 目标角色
         """
+        from wargame.base.enums import TriggerTiming
+        
         damage = self.get_damage()
-        game.MakeAttack(self.owner, target, damage)
+        game.make_attack(self.owner, target, damage)
+        
+        # 触发普通攻击后事件
+        game._trigger_timing(self.owner, TriggerTiming.AfterBasicAttack, target=target)
 
 
 class ActiveSkill(Skill):
@@ -176,6 +181,25 @@ class ActiveSkill(Skill):
             target: 目标
         """
         raise NotImplementedError
+    
+    def perform(self, game: 'Game', target: Any) -> None:
+        """
+        执行技能（包含冷却和事件触发）
+        
+        Args:
+            game: 游戏实例
+            target: 目标
+        """
+        from wargame.base.enums import TriggerTiming
+        
+        # 使用技能
+        self.use()
+        
+        # 执行技能效果
+        self.execute(game, target)
+        
+        # 触发技能使用后事件
+        game._trigger_timing(self.owner, TriggerTiming.AfterSkillUse, skill=self, target=target)
 
 
 class PassiveSkill(Skill):
@@ -185,7 +209,7 @@ class PassiveSkill(Skill):
         self,
         name: str,
         owner: 'Character',
-        timing: TriggerTiming,
+        timing: 'TriggerTiming | List[TriggerTiming]',
         description: str = "",
         tags: List[str] = None
     ):
@@ -195,27 +219,34 @@ class PassiveSkill(Skill):
         Args:
             name: 技能名称
             owner: 技能拥有者
-            timing: 触发时机
+            timing: 触发时机（可以是单个或列表）
             description: 技能描述
             tags: 技能标签
         """
         super().__init__(name, owner, description, tags)
-        self.timing = timing
+        # 支持单个或多个触发时机
+        if isinstance(timing, list):
+            self.timings = timing
+        else:
+            self.timings = [timing]
+        # 保留timing属性以便向后兼容
+        self.timing = self.timings[0] if self.timings else None
     
-    def check_trigger(self, game: 'Game', **kwargs) -> bool:
+    def check_trigger(self, game: 'Game', timing: TriggerTiming, **kwargs) -> bool:
         """
         判断是否触发（子类可以重写）
         
         Args:
             game: 游戏实例
+            timing: 当前触发时机
             **kwargs: 触发参数
         
         Returns:
             是否触发
         """
-        return True
+        return timing in self.timings
     
-    def execute(self, game: 'Game', **kwargs) -> None:
+    def execute(self, game: 'Game', timing: TriggerTiming, **kwargs) -> None:
         """
         执行被动技能效果（子类需要实现）
         

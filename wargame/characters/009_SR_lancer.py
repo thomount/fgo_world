@@ -56,7 +56,7 @@ class Lancer(Character):
                 atk_bonus = self.level_data(1, 2, 3)
                 
                 # 攻击力buff
-                game.GiveBuff(
+                game.give_buff(
                     name="突刺强化",
                     target=self.owner,
                     turn_duration=1,
@@ -64,11 +64,11 @@ class Lancer(Character):
                 )
                 
                 # 无视防御buff
-                game.GiveBuff(
+                game.give_buff(
                     name="破甲",
                     target=self.owner,
                     turn_duration=1,
-                    buff=ArmorPierceBuff(source=self.owner, duration=1)
+                    buff=ArmorPierceBuff(source=self.owner)
                 )
         
         self.skills.append(Thrust(self))
@@ -118,6 +118,6 @@ class Lancer(Character):
                 
                 for enemy in aoe_targets:
                     damage = fixed + multiplier * self.owner.get_stat('ATK')
-                    game.MakeAttack(self.owner, enemy, damage)
+                    game.make_attack(self.owner, enemy, damage)
         
         self.ultimate_skills.append(SilverDragonStrike(self))

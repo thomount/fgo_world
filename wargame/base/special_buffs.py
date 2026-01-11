@@ -40,12 +40,13 @@ class DamageOverTimePassiveSkill(PassiveSkill):
         )
         self.damage_per_turn = damage_per_turn
     
-    def execute(self, game, **kwargs) -> None:
+    def execute(self, game, timing: TriggerTiming, **kwargs) -> None:
         """
         执行持续伤害效果
         
         Args:
             game: 游戏实例
+            timing: 触发时机
             **kwargs: 必须包含'owner'（Buff的拥有者，即受到持续伤害的角色）
         """
         if 'owner' not in kwargs:
@@ -174,12 +175,13 @@ class GritPassiveSkill(PassiveSkill):
         )
         self.heal_amount = heal_amount
     
-    def execute(self, game, **kwargs) -> None:
+    def execute(self, game, timing: TriggerTiming, **kwargs) -> None:
         """
         执行毅力效果
         
         Args:
             game: 游戏实例
+            timing: 触发时机
             **kwargs: 必须包含'owner'（Buff拥有者）和'damage'（伤害对象）
         """
         if 'owner' not in kwargs:
@@ -255,12 +257,13 @@ class InvinciblePassiveSkill(PassiveSkill):
             description="免疫所有伤害"
         )
     
-    def execute(self, game, **kwargs) -> None:
+    def execute(self, game, timing: TriggerTiming, **kwargs) -> None:
         """
         执行无敌效果
         
         Args:
             game: 游戏实例
+            timing: 触发时机
             **kwargs: 必须包含'damage'（伤害对象）
         """
         if 'damage' not in kwargs:
@@ -323,14 +326,14 @@ class ArmorPiercePassiveSkill(PassiveSkill):
             description="攻击时无视目标防御力"
         )
     
-    def check_trigger(self, game, **kwargs) -> bool:
+    def check_trigger(self, game, timing: TriggerTiming, **kwargs) -> bool:
         """检查是否触发无视防御效果"""
-        return 'target' in kwargs and 'attacker' in kwargs and kwargs['attacker'] == self.owner
+        return timing in self.timings and 'target' in kwargs and 'attacker' in kwargs and kwargs['attacker'] == self.owner
     
-    def execute(self, game, **kwargs) -> None:
+    def execute(self, game, timing: TriggerTiming, **kwargs) -> None:
         """
         无视防御效果在伤害计算中由引擎处理
-        此方法仅用于标记，实际效果在game.MakeAttack中检测此buff并跳过防御计算
+        此方法仅用于标记，实际效果在game.make_attack中检测此buff并跳过防御计算
         """
         pass
 
@@ -341,16 +344,16 @@ class ArmorPierceBuff(PassiveBuff):
     
     用法示例:
         buff = ArmorPierceBuff(source=character, duration=2)
-        game.GiveBuff("无视防御", character, 2, buff)
+        game.give_buff("无视防御", character, 2, buff)
     """
     
-    def __init__(self, source: 'Character', duration: int):
+    def __init__(self, source: 'Character', duration: int = 1):
         """
         初始化无视防御Buff
         
         Args:
             source: Buff来源
-            duration: 持续回合数
+            duration: 持续回合数（默认为1，也可通过GiveBuff的turn_duration设置）
         """
         # 创建占位角色用于被动技能
         from .character import Character
@@ -368,3 +371,129 @@ class ArmorPierceBuff(PassiveBuff):
             timing=BuffTiming.InTurn,
             is_beneficial=True
         )
+
+
+# ============================================================================
+# 隐身系统
+# ============================================================================
+
+class StealthPassiveSkill(PassiveSkill):
+    """隐身被动技能 - 多时机触发的隐身效果"""
+    
+    def __init__(self, owner: Optional['Character'], atk_bonus: int, dodge_chance: float):
+        """
+        初始化隐身被动技能
+        
+        Args:
+            owner: 技能拥有者
+            atk_bonus: 攻击力加成
+            dodge_chance: 闪避概率（0.0-1.0）
+        """
+        super().__init__(
+            name="隐身效果",
+            owner=owner,
+            timing=[TriggerTiming.TurnStart, TriggerTiming.BeforeAttacked, 
+                   TriggerTiming.AfterBasicAttack, TriggerTiming.AfterSkillUse],
+            description=f"攻击+{atk_bonus}，受击时{int(dodge_chance*100)}%闪避，使用技能后解除"
+        )
+        self.atk_bonus = atk_bonus
+        self.dodge_chance = dodge_chance
+    
+    def check_trigger(self, game, timing: TriggerTiming, **kwargs) -> bool:
+        """检查是否在当前时机触发"""
+        return timing in self.timings
+    
+    def execute(self, game, timing: TriggerTiming, **kwargs) -> None:
+        """
+        执行隐身效果
+        
+        Args:
+            game: 游戏实例
+            timing: 当前触发时机
+            **kwargs: 事件参数
+        """
+        if timing == TriggerTiming.TurnStart:
+            # 回合开始：提供一回合的攻击力加成
+            from .buff import StatsBuff
+            # 移除旧的攻击强化
+            old_atk_buffs = [b for b in self.owner.buffs 
+                           if isinstance(b, StatsBuff) and b.name == "隐身·攻击强化"]
+            for buff in old_atk_buffs:
+                buff.remove_self(self.owner)
+            
+            # 赋予新的攻击强化
+            game.give_buff(
+                name="隐身·攻击强化",
+                target=self.owner,
+                turn_duration=1,
+                buff=StatsBuff(
+                    stats={'ATK': self.atk_bonus},
+                    is_beneficial=True
+                )
+            )
+        
+        elif timing == TriggerTiming.BeforeAttacked:
+            # 受到攻击时：闪避判定
+            import random
+            if random.random() < self.dodge_chance:
+                # 闪避攻击，将伤害设为0
+                if 'amount' in kwargs:
+                    kwargs['amount'] = 0
+        
+        elif timing in (TriggerTiming.AfterBasicAttack, TriggerTiming.AfterSkillUse):
+            # 使用普攻或技能后：移除隐身状态
+            # 从事件参数中获取实际角色（BuffOwner）
+            actual_owner = kwargs.get('owner', self.owner)
+            
+            # 移除隐身buff（StealthBuff）
+            stealth_buffs = [b for b in actual_owner.buffs if isinstance(b, StealthBuff)]
+            for buff in stealth_buffs:
+                buff.remove_self(actual_owner)
+            
+            # 移除攻击强化buff
+            from .buff import StatsBuff
+            old_atk_buffs = [b for b in actual_owner.buffs 
+                           if isinstance(b, StatsBuff) and b.name == "隐身·攻击强化"]
+            for buff in old_atk_buffs:
+                buff.remove_self(actual_owner)
+
+
+class StealthBuff(PassiveBuff):
+    """
+    隐身Buff - 提供攻击加成和闪避，使用技能后解除
+    
+    用法示例:
+        buff = StealthBuff(source=character, duration=2, atk_bonus=3, dodge_chance=0.3)
+        game.give_buff("隐身", character, 2, buff)
+    """
+    
+    def __init__(self, source: 'Character', atk_bonus: int, dodge_chance: float, duration: int = 1):
+        """
+        初始化隐身Buff
+        
+        Args:
+            source: Buff来源
+            atk_bonus: 攻击力加成
+            dodge_chance: 闪避概率（0.0-1.0）
+            duration: 持续回合数（默认为1，也可通过GiveBuff的turn_duration设置）
+        """
+        # 创建占位角色用于被动技能
+        from .character import Character
+        from .enums import Rarity
+        placeholder = Character("隐身", "stealth", Rarity.N)
+        
+        passive_skill = StealthPassiveSkill(owner=placeholder, atk_bonus=atk_bonus, dodge_chance=dodge_chance)
+        
+        # 注意：隐身提供的攻击加成通过StatsBuff实现，这里只处理闪避
+        super().__init__(
+            passive_skill=passive_skill,
+            name="隐身",
+            source=source,
+            duration=duration,
+            is_dispellable=True,
+            timing=BuffTiming.InTurn,
+            is_beneficial=True
+        )
+        self.atk_bonus = atk_bonus
+        self.dodge_chance = dodge_chance
+

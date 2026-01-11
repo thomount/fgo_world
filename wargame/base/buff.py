@@ -20,7 +20,8 @@ class Buff:
         duration: int = 1,
         is_dispellable: bool = True,
         timing: BuffTiming = BuffTiming.OutTurn,
-        is_beneficial: bool = True
+        is_beneficial: bool = True,
+        is_permanent: bool = False
     ):
         """
         初始化Buff
@@ -28,10 +29,11 @@ class Buff:
         Args:
             name: Buff名称
             source: Buff来源（施加Buff的角色）
-            duration: 持续回合数
+            duration: 持续回合数（对于永久buff此值将被忽略）
             is_dispellable: 是否可驱散
             timing: 持续时间更新时机
             is_beneficial: 是否为增益
+            is_permanent: 是否永久生效（不随回合推进而倒数）
         """
         self.name = name
         self.source = source
@@ -39,6 +41,7 @@ class Buff:
         self.is_dispellable = is_dispellable
         self.timing = timing
         self.is_beneficial = is_beneficial
+        self.is_permanent = is_permanent
     
     def update_duration(self) -> bool:
         """
@@ -47,8 +50,22 @@ class Buff:
         Returns:
             Buff是否仍然有效
         """
+        # 永久buff不倒数，始终有效
+        if self.is_permanent:
+            return True
+        
         self.duration -= 1
         return self.duration > 0
+    
+    def remove_self(self, character: 'Character') -> None:
+        """
+        主动移除自身
+        
+        Args:
+            character: 拥有此buff的角色
+        """
+        if self in character.buffs:
+            character.buffs.remove(self)
     
     def __repr__(self) -> str:
         return f"<Buff {self.name} duration={self.duration}>"
@@ -117,7 +134,8 @@ class PassiveBuff(Buff):
         duration: int = 1,
         is_dispellable: bool = True,
         timing: BuffTiming = BuffTiming.OutTurn,
-        is_beneficial: bool = True
+        is_beneficial: bool = True,
+        is_permanent: bool = False
     ):
         """
         初始化被动Buff
@@ -130,8 +148,9 @@ class PassiveBuff(Buff):
             is_dispellable: 是否可驱散
             timing: 持续时间更新时机
             is_beneficial: 是否为增益
+            is_permanent: 是否永久生效
         """
-        super().__init__(name, source, duration, is_dispellable, timing, is_beneficial)
+        super().__init__(name, source, duration, is_dispellable, timing, is_beneficial, is_permanent)
         self.passive_skill = passive_skill
     
     def trigger(self, game, timing: TriggerTiming, **kwargs) -> None:
@@ -143,9 +162,8 @@ class PassiveBuff(Buff):
             timing: 触发时机
             **kwargs: 触发参数
         """
-        if self.passive_skill.timing == timing:
-            if self.passive_skill.check_trigger(game, **kwargs):
-                self.passive_skill.execute(game, **kwargs)
+        if self.passive_skill.check_trigger(game, timing, **kwargs):
+            self.passive_skill.execute(game, timing, **kwargs)
 
 
 class OrbBuff(PassiveBuff):

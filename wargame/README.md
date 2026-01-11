@@ -165,8 +165,8 @@ class CustomCharacter(Character):
         class CustomSkill(Skill.ActiveSkill):
             def execute(self, game, target):
                 # 使用game提供的接口实现任意逻辑
-                game.MakeAttack(...)
-                game.GiveBuff(...)
+                game.make_attack(...)
+                game.give_buff(...)
 ```
 
 #### 完整的触发时机

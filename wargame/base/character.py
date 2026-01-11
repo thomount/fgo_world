@@ -7,7 +7,7 @@ from .enums import Rarity, BuffTiming
 from .buff import Buff, StatsBuff
 
 if TYPE_CHECKING:
-    from .skill import Skill, BasicAttack, ActiveSkill
+    from .skill import Skill, BasicAttack, ActiveSkill, PassiveSkill
 
 
 class Character:
@@ -67,6 +67,7 @@ class Character:
         self.basic_attack: Optional['BasicAttack'] = None
         self.skills: List['ActiveSkill'] = []
         self.ultimate_skills: List['ActiveSkill'] = []
+        self.passive_skills: List['PassiveSkill'] = []  # 被动技能列表
         
         # 已装备礼装
         self.equipped_craft_essence = None
@@ -254,9 +255,7 @@ class Character:
             'moved': False
         }
         
-        # 更新技能冷却
-        if self.basic_attack:
-            self.basic_attack.update_cooldown()
+        # 更新技能冷却（仅ActiveSkill有冷却机制）
         for skill in self.skills:
             skill.update_cooldown()
         for skill in self.ultimate_skills:

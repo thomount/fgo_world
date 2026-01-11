@@ -22,6 +22,20 @@ class Paladin(Character):
             base_stats={'HP': 120, 'ATK': 12, 'DEF': 5, 'SPD': 2, 'RNG': 1}
         )
         
+        # 灵基强化
+        self.ascension_bonuses = [
+            {'HP': 4},
+            {'HP': 4},
+            {'HP': 4, 'ATK': 1},
+            {'HP': 4},
+            {'HP': 4},
+            {'HP': 4, 'DEF': 1},
+            {'HP': 4},
+            {'HP': 4},
+            {'HP': 4, 'ATK': 1},
+            {'HP': 4, 'SPD': 1},
+        ]
+        
         # 普攻
         self.basic_attack = Skill.BasicAttack("普攻", self, base_rate=[1.0, 1.1, 1.2])
         
@@ -61,11 +75,11 @@ class Paladin(Character):
                 # 对每个敌人造成伤害并尝试眩晕
                 for enemy in enemies:
                     damage = fixed_dmg + self.owner.get_stat('ATK') * atk_rate
-                    game.MakeAttack(self.owner, enemy, damage)
+                    game.make_attack(self.owner, enemy, damage)
                     
                     # 眩晕判定
                     if random.random() < stun_chance:
-                        game.GiveBuff(
+                        game.give_buff(
                             name="眩晕",
                             target=enemy,
                             turn_duration=1,
@@ -102,18 +116,15 @@ class Paladin(Character):
                     return
                 
                 # 获取范围3内的所有友军（包括自己）
-                area = Area.Circle(pos[0], pos[1], radius=3)
-                all_chars = game.get_characters_in_area(area)
-                allies = [char for char in all_chars 
-                         if char.faction and char.faction == self.owner.faction]
+                allies = game.get_allies_in_range(self.owner, pos, range_val=3)
                 
                 # 对每个友军：驱散debuff + 赋予buff
                 for ally in allies:
                     # 驱散所有debuff
-                    game.RemoveAllDebuffs(ally)
+                    game.remove_all_debuffs(ally)
                     
                     # 赋予属性buff
-                    game.GiveBuff(
+                    game.give_buff(
                         name="神圣祝福",
                         target=ally,
                         turn_duration=3,
@@ -128,19 +139,4 @@ class Paladin(Character):
                     )
         
         self.ultimate_skills.append(HolyBlessing(self))
-    
-    @staticmethod
-    def ascension_bonuses():
-        """灵基强化列表"""
-        return [
-            {'HP': 4},                    # 强化1
-            {'HP': 4},                    # 强化2
-            {'HP': 4, 'DEF': 1},          # 强化3
-            {'HP': 4},                    # 强化4
-            {'HP': 4},                    # 强化5
-            {'HP': 4, 'ATK': 1},          # 强化6
-            {'HP': 4},                    # 强化7
-            {'HP': 4},                    # 强化8
-            {'HP': 4, 'DEF': 1},          # 强化9
-            {'HP': 4, 'SPD': 1}           # 强化10
-        ]
+

@@ -3,10 +3,10 @@ SR角色测试
 """
 
 import unittest
-from wargame.base import Character, Rarity, TriggerTiming, Direction, ArmorPierceBuff
+from wargame.base import Character, Rarity, TriggerTiming, Direction, ArmorPierceBuff, StealthBuff, InvincibleBuff
 from wargame.base.control_buffs import StunBuff
 from wargame.engine.game import Game, Faction
-from wargame.characters import Swordsman, Ranger, Beastmaster, Lancer, Paladin
+from wargame.characters import Swordsman, Ranger, Beastmaster, Lancer, Paladin, Ninja, Demon, Priest
 
 
 class TestSwordsman(unittest.TestCase):
@@ -688,7 +688,7 @@ class TestPaladin(unittest.TestCase):
         
         # 给圣骑士添加一个debuff
         debuff = StatsBuff(stats={'ATK': -2}, is_beneficial=False)
-        game.GiveBuff("测试debuff", paladin, 3, debuff)
+        game.give_buff("测试debuff", paladin, 3, debuff)
         
         # 验证debuff存在
         self.assertEqual(len([b for b in paladin.buffs if not b.is_beneficial]), 1)
@@ -753,5 +753,303 @@ class TestPaladin(unittest.TestCase):
         
         blessing.level = 4
         self.assertEqual(blessing.level_data((1,1,1), (2,1,1), (2,1,1), (2,2,1), (2,2,1)), (2, 2, 1))
+
+
+class TestNinja(unittest.TestCase):
+    """忍者测试"""
+    
+    def test_ninja_basic_stats(self):
+        """测试忍者基础属性"""
+        ninja = Ninja()
+        
+        self.assertEqual(ninja.name, "忍者")
+        self.assertEqual(ninja.id, 11)
+        self.assertEqual(ninja.rarity, Rarity.SR)
+        self.assertEqual(ninja.get_base_stat('HP'), 90)
+        self.assertEqual(ninja.get_base_stat('ATK'), 14)
+        self.assertEqual(ninja.get_base_stat('DEF'), 2)
+        self.assertEqual(ninja.get_base_stat('SPD'), 4)
+        self.assertEqual(ninja.get_base_stat('RNG'), 2)
+    
+    def test_ninja_stealth_passive(self):
+        """测试隐身被动触发"""
+        game = Game()
+        ninja = Ninja()
+        
+        player_faction = Faction("玩家", 1)
+        player_faction.add_character(ninja)
+        game.add_faction(player_faction)
+        
+        # 激活被动技能
+        game.start_battle()
+        
+        # 确保回合内没有使用技能
+        ninja.turn_actions['used_basic_attack'] = False
+        ninja.turn_actions['used_skill'] = False
+        
+        # 设置被动等级
+        ninja.passive_skills[0].level = 1
+        
+        # 触发回合结束
+        game._trigger_timing(ninja, TriggerTiming.TurnEnd)
+        
+        # 验证获得了隐身buff
+        stealth_buffs = [b for b in ninja.buffs if isinstance(b, StealthBuff)]
+        self.assertGreater(len(stealth_buffs), 0)
+    
+    def test_ninja_poison_blade(self):
+        """测试毒杀剑宝具"""
+        game = Game()
+        ninja = Ninja()
+        
+        player_faction = Faction("玩家", 1)
+        enemy_faction = Faction("敌人", 2)
+        player_faction.enemy_factions.append(2)
+        enemy_faction.enemy_factions.append(1)
+        
+        player_faction.add_character(ninja)
+        game.add_faction(player_faction)
+        game.add_faction(enemy_faction)
+        
+        # 创建敌人
+        enemy = Character(id=999, name="敌人", rarity=Rarity.N,
+                         base_stats={'HP': 100, 'ATK': 1, 'DEF': 0, 'SPD': 1, 'RNG': 1})
+        enemy_faction.add_character(enemy)
+        
+        # 使用毒杀剑
+        poison_blade = ninja.ultimate_skills[0]
+        poison_blade.level = 1
+        initial_hp = enemy.current_hp
+        
+        poison_blade.execute(game, enemy)
+        
+        # 验证敌人受到伤害
+        self.assertLess(enemy.current_hp, initial_hp)
+        
+        # 验证敌人有剧毒buff
+        from wargame.base import PoisonBuff
+        poison_buffs = [b for b in enemy.buffs if isinstance(b, PoisonBuff)]
+        self.assertGreater(len(poison_buffs), 0)
+    
+    def test_ninja_stealth_removed_after_skill(self):
+        """测试使用技能后隐身自动移除"""
+        game = Game()
+        ninja = Ninja()
+        
+        player_faction = Faction("玩家", 1)
+        enemy_faction = Faction("敌人", 2)
+        player_faction.enemy_factions.append(2)
+        enemy_faction.enemy_factions.append(1)
+        
+        player_faction.add_character(ninja)
+        game.add_faction(player_faction)
+        game.add_faction(enemy_faction)
+        
+        enemy = Character(id=999, name="敌人", rarity=Rarity.N,
+                         base_stats={'HP': 100, 'ATK': 1, 'DEF': 0, 'SPD': 1, 'RNG': 1})
+        enemy_faction.add_character(enemy)
+        
+        # 激活被动技能
+        game.start_battle()
+        
+        # 手动给忍者添加隐身buff（模拟被动触发）
+        from wargame.base.special_buffs import StealthBuff
+        stealth = StealthBuff(ninja, duration=3, dodge_chance=0.3, atk_bonus=3)
+        ninja.add_buff(stealth)
+        
+        # 验证有隐身buff
+        stealth_buffs = [b for b in ninja.buffs if isinstance(b, StealthBuff)]
+        self.assertEqual(len(stealth_buffs), 1)
+        
+        # 使用技能（用perform方法触发AfterSkillUse事件）
+        poison_blade = ninja.ultimate_skills[0]
+        poison_blade.level = 1
+        poison_blade.perform(game, enemy)
+        
+        # 验证隐身buff被移除
+        stealth_buffs = [b for b in ninja.buffs if isinstance(b, StealthBuff)]
+        self.assertEqual(len(stealth_buffs), 0)
+    
+    def test_ninja_stealth_removed_after_attack(self):
+        """测试使用普通攻击后隐身自动移除"""
+        game = Game()
+        ninja = Ninja()
+        
+        player_faction = Faction("玩家", 1)
+        enemy_faction = Faction("敌人", 2)
+        player_faction.enemy_factions.append(2)
+        enemy_faction.enemy_factions.append(1)
+        
+        player_faction.add_character(ninja)
+        game.add_faction(player_faction)
+        game.add_faction(enemy_faction)
+        
+        enemy = Character(id=999, name="敌人", rarity=Rarity.N,
+                         base_stats={'HP': 100, 'ATK': 1, 'DEF': 0, 'SPD': 1, 'RNG': 1})
+        enemy_faction.add_character(enemy)
+        
+        # 激活被动技能
+        game.start_battle()
+        
+        # 手动给忍者添加隐身buff
+        from wargame.base.special_buffs import StealthBuff
+        stealth = StealthBuff(ninja, duration=3, dodge_chance=0.3, atk_bonus=3)
+        ninja.add_buff(stealth)
+        
+        # 验证有隐身buff
+        stealth_buffs = [b for b in ninja.buffs if isinstance(b, StealthBuff)]
+        self.assertEqual(len(stealth_buffs), 1)
+        
+        # 使用普通攻击（通过BasicAttack.execute触发AfterBasicAttack）
+        basic_attack = ninja.basic_attack
+        basic_attack.execute(game, enemy)
+        
+        # 验证隐身buff被移除
+        stealth_buffs = [b for b in ninja.buffs if isinstance(b, StealthBuff)]
+        self.assertEqual(len(stealth_buffs), 0)
+
+
+class TestDemon(unittest.TestCase):
+    """恶魔测试"""
+    
+    def test_demon_basic_stats(self):
+        """测试恶魔基础属性"""
+        demon = Demon()
+        
+        self.assertEqual(demon.name, "恶魔")
+        self.assertEqual(demon.id, 12)
+        self.assertEqual(demon.rarity, Rarity.SR)
+        self.assertEqual(demon.get_base_stat('HP'), 110)
+        self.assertEqual(demon.get_base_stat('ATK'), 14)
+        self.assertEqual(demon.get_base_stat('DEF'), 4)
+        self.assertEqual(demon.get_base_stat('SPD'), 4)
+        self.assertEqual(demon.get_base_stat('RNG'), 1)
+    
+    def test_demon_lifesteal(self):
+        """测试吸血被动"""
+        game = Game()
+        demon = Demon()
+        
+        player_faction = Faction("玩家", 1)
+        enemy_faction = Faction("敌人", 2)
+        player_faction.enemy_factions.append(2)
+        enemy_faction.enemy_factions.append(1)
+        
+        player_faction.add_character(demon)
+        game.add_faction(player_faction)
+        game.add_faction(enemy_faction)
+        
+        # 创建敌人
+        enemy = Character(id=999, name="敌人", rarity=Rarity.N,
+                         base_stats={'HP': 100, 'ATK': 1, 'DEF': 0, 'SPD': 1, 'RNG': 1})
+        enemy_faction.add_character(enemy)
+        
+        # 激活被动技能
+        game.start_battle()
+        
+        # 降低恶魔血量
+        demon.current_hp = 50
+        demon.passive_skills[0].level = 3  # 20%吸血
+        
+        initial_hp = demon.current_hp
+        
+        # 使用普攻
+        demon.turn_actions['used_basic_attack'] = True
+        damage_dealt = game.make_attack(demon, enemy, 20)
+        
+        # 触发吸血
+        game._trigger_timing(demon, TriggerTiming.AfterDealDamage, source=demon, damage=damage_dealt)
+        
+        # 验证恶魔回血了（20伤害*20%=4）
+        self.assertGreater(demon.current_hp, initial_hp)
+    
+    def test_demon_abyss_rebirth(self):
+        """测试深渊重生宝具"""
+        game = Game()
+        demon = Demon()
+        
+        player_faction = Faction("玩家", 1)
+        player_faction.add_character(demon)
+        game.add_faction(player_faction)
+        
+        # 使用深渊重生
+        rebirth = demon.ultimate_skills[0]
+        rebirth.level = 1
+        rebirth.execute(game, None)
+        
+        # 验证有毅力buff
+        from wargame.base import GritBuff
+        grit_buffs = [b for b in demon.buffs if isinstance(b, GritBuff)]
+        self.assertGreater(len(grit_buffs), 0)
+
+
+class TestPriest(unittest.TestCase):
+    """牧师测试"""
+    
+    def test_priest_basic_stats(self):
+        """测试牧师基础属性"""
+        priest = Priest()
+        
+        self.assertEqual(priest.name, "牧师")
+        self.assertEqual(priest.id, 13)
+        self.assertEqual(priest.rarity, Rarity.SR)
+        self.assertEqual(priest.get_base_stat('HP'), 90)
+        self.assertEqual(priest.get_base_stat('ATK'), 14)
+        self.assertEqual(priest.get_base_stat('DEF'), 2)
+        self.assertEqual(priest.get_base_stat('SPD'), 2)
+        self.assertEqual(priest.get_base_stat('RNG'), 4)
+    
+    def test_priest_heal(self):
+        """测试治疗技能"""
+        game = Game()
+        priest = Priest()
+        
+        player_faction = Faction("玩家", 1)
+        player_faction.add_character(priest)
+        game.add_faction(player_faction)
+        
+        # 创建受伤的友军
+        ally = Character(id=998, name="友军", rarity=Rarity.N,
+                        base_stats={'HP': 100, 'ATK': 10, 'DEF': 5, 'SPD': 3, 'RNG': 1})
+        player_faction.add_character(ally)
+        ally.current_hp = 50
+        
+        initial_hp = ally.current_hp
+        
+        # 使用治疗
+        heal_skill = priest.skills[0]
+        heal_skill.level = 1
+        heal_skill.execute(game, ally)
+        
+        # 验证友军回血了
+        self.assertGreater(ally.current_hp, initial_hp)
+    
+    def test_priest_holy_protection(self):
+        """测试圣光庇护宝具"""
+        game = Game()
+        priest = Priest()
+        
+        player_faction = Faction("玩家", 1)
+        player_faction.add_character(priest)
+        game.add_faction(player_faction)
+        
+        # 创建友军
+        ally = Character(id=998, name="友军", rarity=Rarity.N,
+                        base_stats={'HP': 100, 'ATK': 10, 'DEF': 5, 'SPD': 3, 'RNG': 1})
+        player_faction.add_character(ally)
+        
+        # 使用圣光庇护
+        protection = priest.ultimate_skills[0]
+        protection.level = 2  # ATK+1, DEF+1
+        protection.execute(game, ally)
+        
+        # 验证友军有无敌buff
+        invincible_buffs = [b for b in ally.buffs if isinstance(b, InvincibleBuff)]
+        self.assertGreater(len(invincible_buffs), 0)
+        
+        # 验证友军有祝福buff
+        from wargame.base import StatsBuff
+        blessing_buffs = [b for b in ally.buffs if isinstance(b, StatsBuff) and b.name == "祝福"]
+        self.assertGreater(len(blessing_buffs), 0)
 
 

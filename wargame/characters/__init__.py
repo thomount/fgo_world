@@ -33,5 +33,8 @@ Ranger = _load_character_module("007_SR_ranger.py", "Ranger")
 Beastmaster = _load_character_module("008_SR_beastmaster.py", "Beastmaster")
 Lancer = _load_character_module("009_SR_lancer.py", "Lancer")
 Paladin = _load_character_module("010_SR_paladin.py", "Paladin")
+Ninja = _load_character_module("011_SR_ninja.py", "Ninja")
+Demon = _load_character_module("012_SR_demon.py", "Demon")
+Priest = _load_character_module("013_SR_priest.py", "Priest")
 
-__all__ = ['Altria', 'Swordsman', 'Ranger', 'Beastmaster', 'Lancer', 'Paladin']
+__all__ = ['Altria', 'Swordsman', 'Ranger', 'Beastmaster', 'Lancer', 'Paladin', 'Ninja', 'Demon', 'Priest']

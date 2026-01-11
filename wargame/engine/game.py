@@ -96,6 +96,18 @@ class Game:
         """添加阵营"""
         self.factions.append(faction)
     
+    def get_faction(self, character: Character) -> Optional[Faction]:
+        """
+        获取角色所属的阵营
+        
+        Args:
+            character: 角色
+        
+        Returns:
+            角色所属的阵营，如果未找到则返回None
+        """
+        return character.faction
+    
     def set_victory_condition(self, condition: Callable[['Game'], BattleResult]) -> None:
         """设置胜利条件检查函数"""
         self.victory_condition = condition
@@ -504,9 +516,9 @@ class Game:
     
     # ========== Buff相关接口 ==========
     
-    def GiveBuff(self, name: str, target: Character, turn_duration: int, buff: Buff) -> None:
+    def give_buff(self, name: str, target: Character, turn_duration: int, buff: Buff) -> None:
         """
-        给予角色Buff
+        给予角色Buff（蛇形命名）
         
         Args:
             name: Buff名称
@@ -519,18 +531,14 @@ class Game:
         target.add_buff(buff)
         
         self.trigger_event('buff_applied', target=target, buff=buff)
+
+    # 兼容旧命名
+    def GiveBuff(self, name: str, target: Character, turn_duration: int, buff: Buff) -> None:
+        self.give_buff(name, target, turn_duration, buff)
     
-    def RemoveBuff(self, target: Character, count: int = 1, beneficial: bool = False) -> List[Buff]:
+    def remove_buff(self, target: Character, count: int = 1, beneficial: bool = False) -> List[Buff]:
         """
-        移除角色的Buff
-        
-        Args:
-            target: 目标角色
-            count: 移除数量
-            beneficial: False=移除减益, True=移除增益
-        
-        Returns:
-            被移除的Buff列表
+        移除角色的Buff（蛇形命名）
         """
         buffs_to_remove = []
         
@@ -544,21 +552,49 @@ class Game:
             target.remove_buff(buff)
         
         return buffs_to_remove
+
+    # 兼容旧命名
+    def RemoveBuff(self, target: Character, count: int = 1, beneficial: bool = False) -> List[Buff]:
+        return self.remove_buff(target, count=count, beneficial=beneficial)
     
-    def RemoveAllDebuffs(self, target: Character) -> List[Buff]:
+    def get_allies_in_range(self, character: Character, center: Tuple[int, int], range_val: int) -> List[Character]:
         """
-        移除角色的所有减益效果
+        获取范围内的所有友军（包括自己）（蛇形命名）
+        """
+        allies = []
+        faction = self.get_faction(character)
+        if not faction:
+            return allies
         
-        Args:
-            target: 目标角色
+        for ally in faction.characters:
+            if not ally.is_alive:
+                continue
+            pos = self.get_character_position(ally)
+            if pos is None:
+                continue
+            # 计算曼哈顿距离
+            distance = abs(pos[0] - center[0]) + abs(pos[1] - center[1])
+            if distance <= range_val:
+                allies.append(ally)
         
-        Returns:
-            被移除的Buff列表
+        return allies
+
+    # 兼容旧命名
+    def GetAlliesInRange(self, character: Character, center: Tuple[int, int], range_val: int) -> List[Character]:
+        return self.get_allies_in_range(character, center, range_val)
+    
+    def remove_all_debuffs(self, target: Character) -> List[Buff]:
+        """
+        移除角色的所有减益效果（蛇形命名）
         """
         debuffs = [b for b in target.buffs if not b.is_beneficial and b.is_dispellable]
         for buff in debuffs:
             target.remove_buff(buff)
         return debuffs
+
+    # 兼容旧命名
+    def RemoveAllDebuffs(self, target: Character) -> List[Buff]:
+        return self.remove_all_debuffs(target)
     
     # ========== 召唤物相关接口 ==========
     
@@ -661,7 +697,7 @@ class Game:
     
     # ========== 伤害和治疗接口 ==========
     
-    def MakeAttack(self, source: Character, target: Character, amount: float) -> float:
+    def make_attack(self, source: Character, target: Character, amount: float) -> float:
         """
         进行攻击
         
@@ -717,8 +753,12 @@ class Game:
         self.trigger_event('damage_dealt', source=source, target=target, damage=dealt_damage)
         
         return dealt_damage
+
+    # 兼容旧命名
+    def MakeAttack(self, source: Character, target: Character, amount: float) -> float:
+        return self.make_attack(source, target, amount)
     
-    def Heal(self, source: Character, target: Character, amount: float) -> float:
+    def heal(self, source: Character, target: Character, amount: float) -> float:
         """
         治疗
         
@@ -731,6 +771,10 @@ class Game:
             实际治疗量
         """
         return target.heal(amount)
+
+    # 兼容旧命名
+    def Heal(self, source: Character, target: Character, amount: float) -> float:
+        return self.heal(source, target, amount)
     
     def _handle_character_death(self, character: Character, killer: Optional[Character]) -> None:
         """处理角色死亡"""
@@ -770,6 +814,24 @@ class Game:
         for faction in self.factions:
             for character in faction.characters:
                 character.reset_turn_state()
+                
+                # 重置buff列表（战斗开始时清空所有非战斗buff）
+                character.buffs.clear()
+                
+                # 激活所有被动技能：将passive_skills包装成永久不可驱散的PassiveBuff
+                from ..base import PassiveBuff, BuffTiming
+                for passive_skill in character.passive_skills:
+                    passive_buff = PassiveBuff(
+                        passive_skill=passive_skill,
+                        name=f"{passive_skill.name}(被动)",
+                        source=character,
+                        duration=1,  # 永久buff不使用duration
+                        is_dispellable=False,
+                        timing=BuffTiming.OutTurn,
+                        is_beneficial=True,
+                        is_permanent=True  # 标记为永久buff
+                    )
+                    character.buffs.append(passive_buff)
     
     def next_turn(self) -> BattleResult:
         """
