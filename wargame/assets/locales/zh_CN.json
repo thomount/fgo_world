@@ -20,6 +20,7 @@
     "skills": "技能列表",
     "basic_attack": "普攻",
     "skill": "技能",
+    "ultimate": "宝具",
     "buffs": "Buff列表",
     "main_title": "FGO世界",
     "quick_battle": "快速战斗",
@@ -34,6 +35,7 @@
     "factions": "阵营列表",
     "add_faction": "添加阵营",
     "remove_faction": "移除阵营",
+    "toggle_player_control": "切换控制",
     "player_controlled": "玩家控制",
     "map_selection": "地图选择",
     "select_map": "选择地图",
@@ -47,5 +49,6 @@
     "enemy_side": "敌方数据",
     "detail_data": "详细数据",
     "end_turn": "结束回合",
-    "quit_battle": "退出战斗"
+    "quit_battle": "退出战斗",
+    "current_faction": "当前阵营"
 }

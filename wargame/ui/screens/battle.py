@@ -1,14 +1,17 @@
 """
-战斗页面屏幕
+战斗页面屏幕 - 重构版本，拆分输入、逻辑、渲染
 """
 
 import pygame
 import pygame_gui
 from pygame_gui.elements import UIButton, UILabel, UIPanel
-from typing import Optional, Tuple, Dict, List
+from typing import Optional, Tuple, Dict, List, Set
 from ..base_screen import BaseScreen
 from ..font_manager import get_font_manager
 from ..components.character_widgets import CharacterCardPanel, CharacterDetailPanel
+from ..battle_input import BattleInputHandler
+from ..battle_logic import BattleLogicController
+from ..battle_renderer import BattleRenderer
 from ...utils.i18n import tr
 from ...utils.logger import get_logger
 from ...engine.game import Game, Faction
@@ -35,30 +38,21 @@ class BattleScreen(BaseScreen):
         # 游戏引擎
         self.game: Optional[Game] = None
         
-        # 地图渲染
-        self.map_offset: Tuple[int, int] = (0, 0)  # 地图偏移（用于拖拽）
-        self.map_scale: float = 1.0  # 地图缩放
-        self.grid_size: int = 50  # 每个格子的像素大小
-        
-        # 选中的角色
-        self.selected_character: Optional[Character] = None
-        self.selected_position: Optional[Tuple[int, int]] = None
-        
-        # 鼠标拖拽
-        self.is_dragging: bool = False
-        self.drag_start_pos: Optional[Tuple[int, int]] = None
+        # 控制器和渲染器（在game创建后初始化）
+        self.logic: Optional[BattleLogicController] = None
+        self.renderer: Optional[BattleRenderer] = None
+        self.input_handler = BattleInputHandler()
         
         # UI组件
         self.our_card: Optional[CharacterCardPanel] = None
         self.enemy_card: Optional[CharacterCardPanel] = None
         self.detail_panel: Optional[CharacterDetailPanel] = None
+        self.turn_label: Optional[UILabel] = None
+        self.faction_label: Optional[UILabel] = None
         
         # 地图区域
         self.map_rect: Optional[pygame.Rect] = None
-        
-        # 日志打印控制（每60帧打印一次）
-        self.frame_count: int = 0
-        self.log_interval: int = 60
+        self.grid_size: int = 50
     
     def set_data(self, data: dict) -> None:
         """
@@ -78,6 +72,30 @@ class BattleScreen(BaseScreen):
         elif mode == 'custom':
             self._setup_custom_battle(data)
         
+        # 确保UI已构建（这会设置self.map_rect）
+        if not self.detail_panel:
+            logger.info("构建战斗UI")
+            self.build_ui()
+        
+        # 初始化控制器和渲染器（在build_ui之后，此时map_rect已设置）
+        if self.game and self.map_rect:
+            logger.info("初始化逻辑控制器和渲染器")
+            self.logic = BattleLogicController(self.game)
+            self.renderer = BattleRenderer(self.map_rect, self.grid_size)
+            
+            # 绑定逻辑层回调
+            self.logic.on_character_selected = self._update_character_panels
+            self.logic.on_state_changed = self._update_character_panels
+            
+            # 绑定输入处理器回调
+            self.input_handler.on_grid_click = self.logic.handle_grid_click
+            self.input_handler.on_end_turn = self._on_end_turn
+            self.input_handler.on_quit_battle = self._on_quit_battle
+            self.input_handler.on_keyboard_input = self.logic.handle_keyboard
+            self.input_handler.on_map_drag = lambda dx, dy: self.renderer.update_offset(dx, dy)
+            self.input_handler.on_map_zoom = lambda delta: self.renderer.update_scale(delta)
+            logger.info("逻辑控制器和渲染器初始化完成")
+        
         logger.info("战斗数据设置完成")
         logger.info("=" * 60)
     
@@ -91,9 +109,9 @@ class BattleScreen(BaseScreen):
         
         self.game = Game(battle_map)
         
-        # 创建两个阵营
+        # 创建两个阵营（所有阵营由玩家控制）
         faction1 = Faction("我方", 1, is_player_controlled=True)
-        faction2 = Faction("敌方", 2, is_player_controlled=False)
+        faction2 = Faction("敌方", 2, is_player_controlled=True)
         
         faction1.enemy_factions.append(2)
         faction2.enemy_factions.append(1)
@@ -104,21 +122,30 @@ class BattleScreen(BaseScreen):
         
         # 添加测试角色到阵营
         try:
-            from ...characters import Altria
-            logger.info("成功导入Altria角色类")
+            import random
+            from ...characters import (Altria, Swordsman, Ranger, Beastmaster, 
+                                      Lancer, Paladin, Ninja, Demon, Priest)
             
-            # 我方添加3个角色
-            for i in range(3):
-                char = Altria()
+            # 所有可用角色类
+            available_classes = [Altria, Swordsman, Ranger, Beastmaster, 
+                               Lancer, Paladin, Ninja, Demon, Priest]
+            
+            logger.info(f"从{len(available_classes)}个角色类中随机选择")
+            
+            # 我方添加3个随机角色
+            selected_classes = random.sample(available_classes, 3)
+            for i, char_class in enumerate(selected_classes):
+                char = char_class()
                 faction1.add_character(char)
                 # 设置初始位置
                 pos = (i, 5)
                 self.game.character_positions[char] = pos
                 logger.info(f"添加我方角色: {char.name} at {pos}, HP:{char.current_hp}/{char.get_max_hp()}")
             
-            # 敌方添加3个角色
-            for i in range(3):
-                char = Altria()
+            # 敌方添加3个随机角色
+            selected_classes = random.sample(available_classes, 3)
+            for i, char_class in enumerate(selected_classes):
+                char = char_class()
                 faction2.add_character(char)
                 # 设置初始位置
                 pos = (i + 6, 5)
@@ -156,7 +183,8 @@ class BattleScreen(BaseScreen):
         for i, faction_data in enumerate(factions_data):
             faction_id = i + 1
             faction_name = faction_data.get('name', f'阵营{faction_id}')
-            is_player = faction_data.get('is_player', i == 0)  # 第一个阵营默认为玩家
+            # 所有阵营都由玩家控制
+            is_player = True
             
             faction = Faction(faction_name, faction_id, is_player_controlled=is_player)
             
@@ -231,7 +259,7 @@ class BattleScreen(BaseScreen):
         detail_rect = pygame.Rect(0, 0, left_panel_width, detail_panel_height)
         self.detail_panel = CharacterDetailPanel(
             detail_rect,
-            self.selected_character,
+            None,  # 初始为空，选中角色后更新
             manager=self.ui_manager
         )
         
@@ -270,17 +298,29 @@ class BattleScreen(BaseScreen):
         self.map_rect = pygame.Rect(left_panel_width, 0, 
                                     width - left_panel_width - right_panel_width, height)
         
+        # 如果已经有game和map_rect，重新创建renderer以使用新的map_rect
+        if self.game and self.renderer:
+            self.renderer = BattleRenderer(self.map_rect, self.grid_size)
+            # 重新绑定输入处理器的地图操作回调
+            if self.input_handler:
+                self.input_handler.on_map_drag = lambda dx, dy: self.renderer.update_offset(dx, dy)
+                self.input_handler.on_map_zoom = lambda delta: self.renderer.update_scale(delta)
+        
         # 右侧：控制面板
         control_panel_rect = pygame.Rect(width - right_panel_width, 0, right_panel_width, height)
         control_panel = UIPanel(control_panel_rect, manager=self.ui_manager)
         
         # 回合信息
-        turn_rect = pygame.Rect(10, 10, right_panel_width - 20, 40)
+        turn_rect = pygame.Rect(10, 10, right_panel_width - 20, 30)
         turn_text = f"{tr('turn')}: {self.game.current_turn if self.game else 0}"
         self.turn_label = UILabel(turn_rect, turn_text, manager=self.ui_manager, container=control_panel)
         
+        # 当前阵营信息
+        faction_rect = pygame.Rect(10, 45, right_panel_width - 20, 30)
+        self.faction_label = UILabel(faction_rect, "", manager=self.ui_manager, container=control_panel)
+        
         # 结束回合按钮
-        end_turn_rect = pygame.Rect(10, 60, right_panel_width - 20, 50)
+        end_turn_rect = pygame.Rect(10, 85, right_panel_width - 20, 50)
         self.end_turn_btn = UIButton(
             end_turn_rect,
             tr('end_turn'),
@@ -298,29 +338,21 @@ class BattleScreen(BaseScreen):
         )
     
     def _screen_to_grid(self, screen_x: int, screen_y: int) -> Optional[Tuple[int, int]]:
-        """
-        将屏幕坐标转换为地图格子坐标
-        
-        Args:
-            screen_x, screen_y: 屏幕坐标
-        
-        Returns:
-            格子坐标 (x, y)，如果不在地图区域则返回None
-        """
-        if not self.map_rect or not self.game or not self.game.battle_map:
+        """将屏幕坐标转换为地图格子坐标"""
+        if not self.renderer or not self.game or not self.game.battle_map:
             return None
         
         # 转换为地图相对坐标
-        map_x = screen_x - self.map_rect.x
-        map_y = screen_y - self.map_rect.y
+        map_x = screen_x - self.renderer.map_rect.x
+        map_y = screen_y - self.renderer.map_rect.y
         
         # 检查是否在地图区域内
-        if map_x < 0 or map_y < 0 or map_x >= self.map_rect.width or map_y >= self.map_rect.height:
+        if map_x < 0 or map_y < 0 or map_x >= self.renderer.map_rect.width or map_y >= self.renderer.map_rect.height:
             return None
         
         # 应用偏移和缩放
-        grid_x = int((map_x - self.map_offset[0]) / (self.grid_size * self.map_scale))
-        grid_y = int((map_y - self.map_offset[1]) / (self.grid_size * self.map_scale))
+        grid_x = int((map_x - self.renderer.map_offset[0]) / (self.renderer.grid_size * self.renderer.map_scale))
+        grid_y = int((map_y - self.renderer.map_offset[1]) / (self.renderer.grid_size * self.renderer.map_scale))
         
         # 检查是否在地图范围内
         if not self.game.battle_map.is_valid_position(grid_x, grid_y):
@@ -328,253 +360,132 @@ class BattleScreen(BaseScreen):
         
         return (grid_x, grid_y)
     
-    def _grid_to_screen(self, grid_x: int, grid_y: int) -> Tuple[int, int]:
-        """
-        将地图格子坐标转换为屏幕坐标
+    def _on_end_turn(self) -> None:
+        """结束回合回调"""
+        if self.logic:
+            self.logic.end_turn()
+            self._update_character_panels()
+    
+    def _on_quit_battle(self) -> None:
+        """退出战斗回调"""
+        logger.info("退出战斗")
+        if self.on_navigate:
+            self.on_navigate('main_menu')
+    
+    def activate(self) -> None:
+        """激活屏幕 - 重写以避免重复构建UI"""
+        self.is_active = True
+        self.next_screen = None
+        self.screen_data = None
+        # 不调用build_ui()，因为set_data中已经调用过了
+        # 如果需要构建UI，set_data会处理
+    
+    def deactivate(self) -> None:
+        """停用屏幕，清理UI元素和游戏状态"""
+        logger.info("清理战斗屏幕")
         
-        Args:
-            grid_x, grid_y: 格子坐标
+        # 先kill UI组件再清空引用
+        if self.our_card:
+            self.our_card.kill()
+        if self.enemy_card:
+            self.enemy_card.kill()
+        if self.detail_panel:
+            self.detail_panel.kill()
+        if self.turn_label:
+            self.turn_label.kill()
+        if self.faction_label:
+            self.faction_label.kill()
+        if self.end_turn_btn:
+            self.end_turn_btn.kill()
+        if self.quit_btn:
+            self.quit_btn.kill()
         
-        Returns:
-            屏幕坐标 (x, y)
-        """
-        if not self.map_rect:
-            return (0, 0)
+        # 清空游戏状态
+        self.game = None
+        self.logic = None
+        self.renderer = None
         
-        screen_x = self.map_rect.x + int(grid_x * self.grid_size * self.map_scale + self.map_offset[0])
-        screen_y = self.map_rect.y + int(grid_y * self.grid_size * self.map_scale + self.map_offset[1])
+        # 清空UI组件引用
+        self.our_card = None
+        self.enemy_card = None
+        self.detail_panel = None
+        self.turn_label = None
+        self.faction_label = None
+        self.end_turn_btn = None
+        self.quit_btn = None
         
-        return (screen_x, screen_y)
+        # 调用父类的deactivate清理pygame_gui组件
+        super().deactivate()
     
     def handle_event(self, event: pygame.event.Event) -> None:
-        """
-        处理事件
-        
-        Args:
-            event: pygame事件
-        """
-        if event.type == pygame_gui.UI_BUTTON_PRESSED:
-            if event.ui_element == self.quit_btn:
-                # 退出战斗
-                self.switch_to_screen('main_menu')
-            
-            elif event.ui_element == self.end_turn_btn:
-                # 结束回合
-                if self.game:
-                    # TODO: 执行回合结束逻辑
-                    pass
-        
-        elif event.type == pygame.MOUSEBUTTONDOWN:
-            if event.button == 1:  # 左键
-                grid_pos = self._screen_to_grid(event.pos[0], event.pos[1])
-                if grid_pos:
-                    self._handle_grid_click(grid_pos)
-            
-            elif event.button == 3:  # 右键
-                if self.map_rect and self.map_rect.collidepoint(event.pos):
-                    self.is_dragging = True
-                    self.drag_start_pos = event.pos
-        
-        elif event.type == pygame.MOUSEBUTTONUP:
-            if event.button == 3:  # 右键
-                self.is_dragging = False
-                self.drag_start_pos = None
-        
-        elif event.type == pygame.MOUSEMOTION:
-            if self.is_dragging and self.drag_start_pos:
-                # 拖拽地图
-                dx = event.pos[0] - self.drag_start_pos[0]
-                dy = event.pos[1] - self.drag_start_pos[1]
-                self.map_offset = (self.map_offset[0] + dx, self.map_offset[1] + dy)
-                self.drag_start_pos = event.pos
-        
-        elif event.type == pygame.MOUSEWHEEL:
-            # 缩放地图
-            if self.map_rect and self.map_rect.collidepoint(pygame.mouse.get_pos()):
-                if event.y > 0:  # 向上滚动，放大
-                    self.map_scale = min(self.map_scale * 1.1, 3.0)
-                elif event.y < 0:  # 向下滚动，缩小
-                    self.map_scale = max(self.map_scale / 1.1, 0.5)
+        """处理事件 - 委托给输入处理器"""
+        if self.input_handler:
+            self.input_handler.handle_event(
+                event, 
+                self.end_turn_btn, 
+                self.quit_btn,
+                self._screen_to_grid
+            )
     
-    def _handle_grid_click(self, grid_pos: Tuple[int, int]) -> None:
-        """
-        处理格子点击
-        
-        Args:
-            grid_pos: 格子坐标
-        """
-        if not self.game:
+    def _update_character_panels(self) -> None:
+        """更新角色信息面板"""
+        if not self.logic or not self.logic.ui_state.selected_character:
+            logger.debug("无法更新面板：logic或selected_character为空")
             return
         
-        # 检查该位置是否有角色
-        clicked_character = None
-        for character, pos in self.game.character_positions.items():
-            if pos == grid_pos and character.is_alive:
-                clicked_character = character
-                break
+        character = self.logic.ui_state.selected_character
+        logger.debug(f"更新面板：{character.name}")
         
-        if clicked_character:
-            # 选中角色
-            self.selected_character = clicked_character
-            self.selected_position = grid_pos
-            logger.info(f"选中角色: {clicked_character.name} at {grid_pos}, HP:{clicked_character.current_hp}/{clicked_character.get_max_hp()}")
-            
-            # TODO: 更新角色详情面板
-            # if self.detail_panel:
-            #     self.detail_panel.set_character(clicked_character)
+        # 更新详情面板
+        if self.detail_panel:
+            self.detail_panel.update_character(character)
+            logger.debug("详情面板已更新")
         else:
-            # 点击空地
-            if self.selected_character:
-                logger.info(f"点击空格子: {grid_pos}")
-                # TODO: 如果已选中角色，可以执行移动
+            logger.warning("detail_panel为None")
+        
+        # 根据当前回合阵营判断显示位置
+        current_faction = self.logic.get_current_faction()
+        if character.faction and current_faction:
+            if character.faction.id == current_faction.id:
+                # 当前回合阵营 - 显示在我方
+                if self.our_card:
+                    self.our_card.update_character(character)
+                    logger.debug("我方卡片已更新")
             else:
-                # 取消选择
-                self.selected_character = None
-                self.selected_position = None
+                # 其他阵营 - 显示在敌方
+                if self.enemy_card:
+                    self.enemy_card.update_character(character)
+                    logger.debug("敌方卡片已更新")
     
     def update(self, time_delta: float) -> None:
-        """
-        更新逻辑
-        
-        Args:
-            time_delta: 距离上一帧的时间增量（秒）
-        """
-        # 增加帧计数
-        self.frame_count += 1
+        """更新逻辑"""
+        if not self.game or not self.logic:
+            return
         
         # 更新回合显示
-        if self.game:
-            turn_text = f"{tr('turn')}: {self.game.current_turn}"
-            self.turn_label.set_text(turn_text)
+        turn_text = f"{tr('turn')}: {self.game.current_turn}"
+        self.turn_label.set_text(turn_text)
+        
+        # 更新当前阵营显示
+        current_faction = self.logic.get_current_faction()
+        if current_faction:
+            faction_text = f"{tr('current_faction')}: {current_faction.name}"
+            self.faction_label.set_text(faction_text)
     
     def draw(self, screen: pygame.Surface) -> None:
-        """
-        绘制屏幕
-        
-        Args:
-            screen: pygame显示表面
-        """
+        """绘制屏幕"""
         # 绘制背景
         screen.fill((220, 220, 230))
         
-        # 绘制地图
-        if self.map_rect and self.game and self.game.battle_map:
-            self._draw_map(screen)
-    
-    def _draw_map(self, screen: pygame.Surface) -> None:
-        """
-        绘制战斗地图
-        
-        Args:
-            screen: pygame显示表面
-        """
-        if not self.game or not self.game.battle_map or not self.map_rect:
-            return
-        
-        # 创建地图表面
-        map_surface = pygame.Surface((self.map_rect.width, self.map_rect.height))
-        map_surface.fill((200, 200, 200))
-        
-        # 绘制格子
-        battle_map = self.game.battle_map
-        scaled_grid_size = int(self.grid_size * self.map_scale)
-        
-        for y in range(battle_map.height):
-            for x in range(battle_map.width):
-                screen_x, screen_y = self._grid_to_screen(x, y)
-                
-                # 只绘制可见区域
-                if (screen_x < self.map_rect.x or screen_x > self.map_rect.right or
-                    screen_y < self.map_rect.y or screen_y > self.map_rect.bottom):
-                    continue
-                
-                # 转换为地图表面坐标
-                local_x = screen_x - self.map_rect.x
-                local_y = screen_y - self.map_rect.y
-                
-                # 绘制地形
-                terrain = battle_map.get_terrain(x, y)
-                if terrain:
-                    color = self._get_terrain_color(terrain.terrain_type.value)
-                else:
-                    color = (150, 150, 150)
-                
-                pygame.draw.rect(
-                    map_surface,
-                    color,
-                    (local_x, local_y, scaled_grid_size, scaled_grid_size)
-                )
-                
-                # 绘制格子边框
-                pygame.draw.rect(
-                    map_surface,
-                    (100, 100, 100),
-                    (local_x, local_y, scaled_grid_size, scaled_grid_size),
-                    1
-                )
-        
-        # 绘制角色
-        if self.game and self.game.character_positions:
-            char_count = 0
-            for character, pos in self.game.character_positions.items():
-                if character.is_alive:
-                    grid_x, grid_y = pos
-                    screen_x, screen_y = self._grid_to_screen(grid_x, grid_y)
-                    
-                    # 只绘制可见区域
-                    if (screen_x < self.map_rect.x or screen_x > self.map_rect.right or
-                        screen_y < self.map_rect.y or screen_y > self.map_rect.bottom):
-                        continue
-                    
-                    # 转换为地图表面坐标
-                    local_x = screen_x - self.map_rect.x
-                    local_y = screen_y - self.map_rect.y
-                    
-                    # 绘制角色（简单的圆圈表示）
-                    center_x = local_x + scaled_grid_size // 2
-                    center_y = local_y + scaled_grid_size // 2
-                    radius = scaled_grid_size // 3
-                    
-                    # 根据阵营选择颜色
-                    if character.faction and character.faction.is_player_controlled:
-                        color = (0, 100, 255)  # 蓝色表示我方
-                    else:
-                        color = (255, 50, 50)  # 红色表示敌方
-                    
-                    pygame.draw.circle(map_surface, color, (center_x, center_y), radius)
-                    pygame.draw.circle(map_surface, (0, 0, 0), (center_x, center_y), radius, 2)
-                    
-                    # 如果是选中的角色，绘制高亮边框
-                    if self.selected_character == character:
-                        pygame.draw.circle(map_surface, (255, 255, 0), (center_x, center_y), radius + 3, 3)
-                    
-                    char_count += 1
-            
-            # 只在特定间隔打印日志，避免刷屏
-            if char_count > 0 and self.frame_count % self.log_interval == 0:
-                logger.debug(f"已绘制 {char_count} 个角色")
-        
-        # 将地图表面绘制到主屏幕
-        screen.blit(map_surface, self.map_rect.topleft)
-    
-    def _get_terrain_color(self, terrain_type: str) -> Tuple[int, int, int]:
-        """
-        获取地形颜色
-        
-        Args:
-            terrain_type: 地形类型
-        
-        Returns:
-            RGB颜色
-        """
-        color_map = {
-            'grass': (144, 238, 144),    # 浅绿色
-            'forest': (34, 139, 34),     # 深绿色
-            'mountain': (139, 137, 137), # 灰色
-            'water': (135, 206, 250),    # 浅蓝色
-            'desert': (244, 164, 96),    # 沙色
-            'snow': (255, 250, 250),     # 白色
-            'lava': (255, 69, 0),        # 橙红色
-            'swamp': (107, 142, 35),     # 橄榄绿
-        }
-        return color_map.get(terrain_type, (200, 200, 200))
+        # 绘制地图（委托给renderer）
+        if self.renderer and self.game and self.logic:
+            self.renderer.draw_map(
+                screen, 
+                self.game,
+                self.logic.ui_state.selected_character,
+                self.logic.movable_positions,
+                self.logic.attackable_positions,
+                self.logic.skill_target_positions
+            )
+
+

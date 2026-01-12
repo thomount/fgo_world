@@ -136,8 +136,8 @@ class CharacterDetailPanel(UIPanel):
         y_offset += line_height + 5
         
         # 普通攻击
-        if self.character.basic_attack_skill:
-            skill = self.character.basic_attack_skill
+        if self.character.basic_attack:
+            skill = self.character.basic_attack
             skill_text = f"{tr('basic_attack')}: {skill.name}"
             skill_rect = pygame.Rect(10, y_offset, self.relative_rect.width - 20, line_height)
             skill_label = UILabel(skill_rect, skill_text, manager=self.ui_manager, container=self)
@@ -146,8 +146,19 @@ class CharacterDetailPanel(UIPanel):
         
         # 技能
         for i, skill in enumerate(self.character.skills, 1):
-            cd_text = f" {skill.current_cooldown}/{skill.max_cooldown}" if skill.max_cooldown > 0 else ""
+            max_cd = skill.cool_down_turn() if hasattr(skill, 'cool_down_turn') else 0
+            cd_text = f" {skill.current_cooldown}/{max_cd}" if max_cd > 0 else ""
             skill_text = f"{tr('skill')}{i}: {skill.name}{cd_text}"
+            skill_rect = pygame.Rect(10, y_offset, self.relative_rect.width - 20, line_height)
+            skill_label = UILabel(skill_rect, skill_text, manager=self.ui_manager, container=self)
+            self.labels.append(skill_label)
+            y_offset += line_height
+        
+        # 宝具技能
+        for i, skill in enumerate(self.character.ultimate_skills, 1):
+            max_cd = skill.cool_down_turn() if hasattr(skill, 'cool_down_turn') else 0
+            cd_text = f" {skill.current_cooldown}/{max_cd}" if max_cd > 0 else ""
+            skill_text = f"{tr('ultimate')}{i}: {skill.name}{cd_text}"
             skill_rect = pygame.Rect(10, y_offset, self.relative_rect.width - 20, line_height)
             skill_label = UILabel(skill_rect, skill_text, manager=self.ui_manager, container=self)
             self.labels.append(skill_label)
