@@ -190,7 +190,7 @@ class DamageCalculator:
         final_damage = raw_damage * (1 - damage_reduction)
         final_damage = max(1, final_damage)  # 至少造成1点伤害
         
-        return final_damage
+        return int(final_damage)
     
     @staticmethod
     def calculate_skill_damage(
@@ -257,4 +257,4 @@ class HealCalculator:
         
         # TODO: 这里可以从target的buff中获取治疗效果加成
         
-        return max(1, heal_amount)
+        return int(max(1, heal_amount))

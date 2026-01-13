@@ -195,6 +195,10 @@ class ActiveSkill(Skill):
         # 使用技能
         self.use()
         
+        # 自动更新技能使用状态标志
+        if self.owner:
+            self.owner.has_used_skill = True
+        
         # 执行技能效果
         self.execute(game, target)
         
@@ -265,6 +269,7 @@ class Target:
     AllyInRange = TargetType.AllyInRange
     EnemyInRange = TargetType.EnemyInRange
     TileInRange = TargetType.TileInRange
+    EmptyTileInRange = TargetType.EmptyTileInRange
 
 
 # 将类添加到Skill命名空间，以支持 Skill.BasicAttack, Skill.ActiveSkill 的用法

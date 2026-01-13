@@ -214,7 +214,7 @@ class Character:
         Returns:
             实际受到的伤害
         """
-        actual_damage = max(0, amount)
+        actual_damage = int(max(0, amount))
         self.current_hp -= actual_damage
         
         if self.current_hp <= 0:
@@ -233,6 +233,7 @@ class Character:
         Returns:
             实际治疗量
         """
+        amount = int(amount)
         max_hp = self.get_max_hp()
         old_hp = self.current_hp
         self.current_hp = min(max_hp, self.current_hp + amount)

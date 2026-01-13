@@ -41,7 +41,7 @@ class Beastmaster(Character):
             """唤兽：随机召唤野兽"""
             
             def __init__(self, owner):
-                super().__init__("唤兽", owner, tags=['Summon'], target=TargetType.TileInRange)
+                super().__init__("唤兽", owner, tags=['Summon'], target=TargetType.EmptyTileInRange)
             
             def cool_down_turn(self) -> int:
                 return 7

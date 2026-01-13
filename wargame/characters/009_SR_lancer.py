@@ -40,7 +40,7 @@ class Lancer(Character):
             """突刺：传送到目标位置并获得攻击buff和无视防御"""
             
             def __init__(self, owner):
-                super().__init__("突刺", owner, tags=['Teleport', 'Buff'], target=TargetType.TileInRange)
+                super().__init__("突刺", owner, tags=['Teleport', 'Buff'], target=TargetType.EmptyTileInRange)
             
             def cool_down_turn(self) -> int:
                 return 5

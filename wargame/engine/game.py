@@ -2,7 +2,7 @@
 战斗引擎 - 游戏核心逻辑
 """
 
-from typing import List, Dict, Tuple, Optional, Callable
+from typing import List, Dict, Tuple, Optional, Callable, Set
 from enum import Enum
 from ..base.character import Character
 from ..base.buff import Buff, StatsBuff, PassiveBuff, BuffTiming
@@ -76,6 +76,10 @@ class Game:
         
         # 阵营列表
         self.factions: List[Faction] = []
+        # 当前正在处理的阵营（用于在赋予Buff时判定更新时机）
+        self.current_processing_faction: Optional[Faction] = None
+        # 当前阵营索引（用于UI控制的回合制游戏）
+        self.current_faction_index: int = 0
         
         # 角色位置记录 {character: (x, y)}
         self.character_positions: Dict[Character, Tuple[int, int]] = {}
@@ -203,6 +207,7 @@ class Game:
         
         # 更新行为追踪
         character.turn_actions['moved'] = True
+        character.has_moved = True  # 自动更新移动状态标志
         
         # 触发移动后事件
         self._trigger_timing(character, TriggerTiming.AfterMove, old_pos=old_pos, new_pos=(x, y))
@@ -287,6 +292,48 @@ class Game:
         """
         characters = self.get_characters_in_area(area, alive_only=True)
         return [c for c in characters if c.faction and c.faction.id == faction.id]
+    
+    def get_attackable_positions(
+        self,
+        character: Character,
+        center: Optional[Tuple[int, int]] = None,
+        attack_range: Optional[int] = None
+    ) -> Set[Tuple[int, int]]:
+        """
+        获取角色可攻击的位置
+        
+        Args:
+            character: 角色
+            center: 中心位置（默认使用角色当前位置）
+            attack_range: 攻击范围（默认使用角色RNG属性）
+        
+        Returns:
+            可攻击的位置集合
+        """
+        if center is None:
+            center = self.get_character_position(character)
+            if center is None:
+                return set()
+        
+        if attack_range is None:
+            attack_range = int(character.get_stat('RNG'))
+        
+        positions = set()
+        if not character.faction:
+            return positions
+        
+        # 遍历所有敌方角色
+        for faction in self.factions:
+            if faction.id in character.faction.enemy_factions:
+                for enemy in faction.get_alive_characters():
+                    enemy_pos = self.get_character_position(enemy)
+                    if enemy_pos:
+                        from ..base.utils import manhattan_distance
+                        distance = manhattan_distance(center, enemy_pos)
+                        if distance <= attack_range:
+                            positions.add(enemy_pos)
+        
+        return positions
     
     # ========== 地图相关接口 ==========
     
@@ -528,6 +575,16 @@ class Game:
         """
         buff.name = name
         buff.duration = turn_duration
+
+        # 根据当前处理的阵营与目标阵营，动态设置Buff的更新时机
+        # 规则：如果当前处于该角色阵营的回合，则为 InTurn；否则为 OutTurn
+        # 所有非永久Buff都遵循此原则（仅在有阵营上下文时）
+        if (not buff.is_permanent and 
+            self.current_processing_faction is not None and 
+            target.faction is not None):
+            is_target_turn = self.current_processing_faction == target.faction
+            buff.timing = BuffTiming.InTurn if is_target_turn else BuffTiming.OutTurn
+        
         target.add_buff(buff)
         
         self.trigger_event('buff_applied', target=target, buff=buff)
@@ -709,8 +766,9 @@ class Game:
         Returns:
             实际造成的伤害
         """
-        # 更新行为追踪
+        # 更新行为追踪和状态标志
         source.turn_actions['used_basic_attack'] = True
+        source.has_attacked = True  # 自动更新攻击状态标志
         
         # 触发受到攻击前事件
         self._trigger_timing(target, TriggerTiming.BeforeAttacked, source=source, amount=amount)
@@ -728,10 +786,23 @@ class Game:
         
         # 计算实际伤害（考虑防御，除非有无视防御）
         if has_armor_pierce:
-            actual_damage = max(1, amount)
+            actual_damage = int(max(1, amount))
         else:
             defense = target.get_stat('DEF')
-            actual_damage = max(1, amount - defense)
+            actual_damage = int(max(1, amount - defense))
+        
+        # 创建伤害对象用于伤害前修改（如无敌效果）
+        class DamageInfo:
+            def __init__(self, amount):
+                self.amount = amount
+        
+        damage_info = DamageInfo(actual_damage)
+        
+        # 触发受到伤害前事件（允许无敌等效果修改伤害）
+        self._trigger_timing(target, TriggerTiming.BeforeDamage, damage=damage_info)
+        
+        # 更新实际伤害（可能被无敌或其他效果修改）
+        actual_damage = damage_info.amount
         
         # 造成伤害
         dealt_damage = target.take_damage(actual_damage)
@@ -741,7 +812,7 @@ class Game:
         
         # 检查是否致命伤
         if target.current_hp == 0:
-            self._trigger_timing(target, TriggerTiming.AfterLethalDamage, source=source, damage=dealt_damage)
+            self._trigger_timing(target, TriggerTiming.OnLethalDamage, source=source, damage=dealt_damage)
         
         # 触发造成伤害事件
         self._trigger_timing(source, TriggerTiming.AfterDealDamage, target=target, damage=dealt_damage)
@@ -784,6 +855,10 @@ class Game:
         # 触发击杀事件
         if killer:
             self._trigger_timing(killer, TriggerTiming.AfterKill, target=character)
+        
+        # 从地图上移除死亡角色
+        if character in self.character_positions:
+            del self.character_positions[character]
         
         self.trigger_event('character_death', character=character, killer=killer)
     
@@ -855,8 +930,79 @@ class Game:
         
         return result
     
+    def start_faction_turn(self, faction: Faction) -> None:
+        """
+        开始阵营回合（UI控制模式）
+        
+        Args:
+            faction: 阵营对象
+        """
+        # 标记当前正在处理的阵营
+        self.current_processing_faction = faction
+        
+        # 更新该阵营所有角色的InTurn类型Buff并触发回合开始事件
+        for character in faction.get_alive_characters():
+            character.reset_turn_state()
+            character.update_buffs(BuffTiming.InTurn)
+            self._trigger_timing(character, TriggerTiming.TurnStart)
+            
+            # 更新召唤物
+            if hasattr(character, 'summons') and character.summons:
+                self.update_summons(character)
+    
+    def end_faction_turn(self, faction: Faction) -> None:
+        """
+        结束阵营回合（UI控制模式）
+        
+        Args:
+            faction: 阵营对象
+        """
+        # 更新该阵营所有角色的OutTurn类型Buff并触发回合结束事件
+        for character in faction.get_alive_characters():
+            character.update_buffs(BuffTiming.OutTurn)
+            self._trigger_timing(character, TriggerTiming.TurnEnd)
+            
+            # 重置角色行动状态（准备下一回合）
+            character.has_moved = False
+            character.has_attacked = False
+            character.has_used_skill = False
+        
+        # 清理当前处理的阵营标记
+        self.current_processing_faction = None
+    
+    def next_faction(self) -> Optional[Faction]:
+        """
+        切换到下一个阵营（UI控制模式）
+        
+        Returns:
+            下一个阵营，如果循环则返回第一个阵营
+        """
+        if not self.factions:
+            return None
+        
+        self.current_faction_index = (self.current_faction_index + 1) % len(self.factions)
+        
+        # 如果回到第一个阵营，增加回合数
+        if self.current_faction_index == 0:
+            self.current_turn += 1
+        
+        return self.factions[self.current_faction_index]
+    
+    def get_current_faction(self) -> Optional[Faction]:
+        """
+        获取当前阵营（UI控制模式）
+        
+        Returns:
+            当前阵营
+        """
+        if 0 <= self.current_faction_index < len(self.factions):
+            return self.factions[self.current_faction_index]
+        return None
+    
     def _process_faction_turn(self, faction: Faction) -> None:
-        """处理阵营回合"""
+        """处理阵营回合（自动模式）"""
+        # 标记当前正在处理的阵营（供赋予Buff时判断InTurn/OutTurn）
+        self.current_processing_faction = faction
         for character in faction.get_alive_characters():
             # 回合开始
             character.reset_turn_state()
@@ -873,6 +1019,8 @@ class Game:
             # 回合结束
             character.update_buffs(BuffTiming.OutTurn)
             self._trigger_timing(character, TriggerTiming.TurnEnd)
+        # 清理当前处理的阵营标记
+        self.current_processing_faction = None
     
     def _check_victory(self) -> BattleResult:
         """检查胜利条件"""

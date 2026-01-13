@@ -258,11 +258,11 @@ class TestRanger(unittest.TestCase):
         arrow_rain.execute(game, (5, 5))
         
         # 等级1：固定3 + 1.5倍攻击 = 3 + 1.5*13 = 22.5
-        # MakeAttack减防御：max(1, 22.5-2) = 20.5
-        self.assertEqual(enemies[0].current_hp, 79.5)  # 100 - 20.5
-        self.assertEqual(enemies[1].current_hp, 79.5)
-        self.assertEqual(enemies[2].current_hp, 79.5)
-        self.assertEqual(enemies[3].current_hp, 79.5)
+        # MakeAttack减防御：int(max(1, 22.5-2)) = 20
+        self.assertEqual(enemies[0].current_hp, 80)  # 100 - 20
+        self.assertEqual(enemies[1].current_hp, 80)
+        self.assertEqual(enemies[2].current_hp, 80)
+        self.assertEqual(enemies[3].current_hp, 80)
         self.assertEqual(enemies[4].current_hp, 100)  # 未受到伤害（超出范围2）
     
     def test_ranger_arrow_rain_levels(self):

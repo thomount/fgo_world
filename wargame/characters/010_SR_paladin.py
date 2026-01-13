@@ -44,7 +44,7 @@ class Paladin(Character):
             """盾撞：传送到目标位置，对周围敌人造成伤害并有概率眩晕"""
             
             def __init__(self, owner):
-                super().__init__("盾撞", owner, tags=['Movement', 'Control'], target=TargetType.TileInRange)
+                super().__init__("盾撞", owner, tags=['Movement', 'Control'], target=TargetType.EmptyTileInRange)
             
             def cool_down_turn(self) -> int:
                 return 8

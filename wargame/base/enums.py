@@ -47,7 +47,8 @@ class TargetType(Enum):
     Direction = "direction"               # 方向
     AllyInRange = "ally_in_range"         # 范围内友方单体
     EnemyInRange = "enemy_in_range"       # 范围内敌方单体
-    TileInRange = "tile_in_range"         # 范围内一格子
+    TileInRange = "tile_in_range"         # 范围内一格子（可以是任意格子，包括有角色或障碍物的格子）
+    EmptyTileInRange = "empty_tile_in_range"  # 范围内空地（只能是没有角色且没有障碍物的空格子）
 
 
 class BuffTiming(Enum):

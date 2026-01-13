@@ -55,6 +55,11 @@ class Buff:
             return True
         
         self.duration -= 1
+        
+        # 如果buff即将消失，打印日志
+        if self.duration <= 0:
+            print(f"[DEBUG] Buff消失: {self.name}")
+        
         return self.duration > 0
     
     def remove_self(self, character: 'Character') -> None:
@@ -163,6 +168,10 @@ class PassiveBuff(Buff):
             **kwargs: 触发参数
         """
         if self.passive_skill.check_trigger(game, timing, **kwargs):
+            # 打印被动技能触发日志
+            owner = kwargs.get('owner')
+            owner_name = owner.name if owner else 'Unknown'
+            print(f"[DEBUG] 被动技能触发: {owner_name} - {self.name} ({self.passive_skill.name})")
             self.passive_skill.execute(game, timing, **kwargs)
 
 

@@ -56,7 +56,7 @@ class DamageOverTimePassiveSkill(PassiveSkill):
         if target.is_alive:
             # 直接扣除生命值，不触发防御和其他减伤
             old_hp = target.current_hp
-            target.current_hp = max(0, target.current_hp - self.damage_per_turn)
+            target.current_hp = max(0, target.current_hp - int(self.damage_per_turn))
             actual_damage = old_hp - target.current_hp
             
             # 检查是否死亡
@@ -234,7 +234,7 @@ class GritBuff(PassiveBuff):
             source=source,
             duration=duration,
             is_dispellable=True,
-            timing=BuffTiming.InTurn,
+            timing=BuffTiming.OutTurn,
             is_beneficial=True
         )
 
@@ -300,7 +300,7 @@ class InvincibleBuff(PassiveBuff):
             source=source,
             duration=duration,
             is_dispellable=True,
-            timing=BuffTiming.InTurn,
+            timing=BuffTiming.OutTurn,
             is_beneficial=True
         )
 
@@ -368,7 +368,7 @@ class ArmorPierceBuff(PassiveBuff):
             source=source,
             duration=duration,
             is_dispellable=True,
-            timing=BuffTiming.InTurn,
+            timing=BuffTiming.OutTurn,
             is_beneficial=True
         )
 
@@ -491,7 +491,7 @@ class StealthBuff(PassiveBuff):
             source=source,
             duration=duration,
             is_dispellable=True,
-            timing=BuffTiming.InTurn,
+            timing=BuffTiming.OutTurn,
             is_beneficial=True
         )
         self.atk_bonus = atk_bonus
