@@ -14,9 +14,10 @@ from ..battle_logic import BattleLogicController
 from ..battle_renderer import BattleRenderer
 from ...utils.i18n import tr
 from ...utils.logger import get_logger
-from ...engine.game import Game, Faction
+from ...engine.game import Game, Faction, BattleResult
 from ...base.character import Character
 from ...map.battle_map import BattleMap
+from ...characters import get_character_loader
 
 logger = get_logger('UI.Battle')
 
@@ -49,6 +50,15 @@ class BattleScreen(BaseScreen):
         self.detail_panel: Optional[CharacterDetailPanel] = None
         self.turn_label: Optional[UILabel] = None
         self.faction_label: Optional[UILabel] = None
+        
+        # AI提示面板
+        self.ai_notification_panel: Optional[UIPanel] = None
+        self.ai_notification_label: Optional[UILabel] = None
+        self.ai_active = False  # AI是否正在执行
+        
+        # 游戏结束状态
+        self.battle_ended = False
+        self.battle_result: Optional[BattleResult] = None
         
         # 地图区域
         self.map_rect: Optional[pygame.Rect] = None
@@ -86,6 +96,7 @@ class BattleScreen(BaseScreen):
             # 绑定逻辑层回调
             self.logic.on_character_selected = self._update_character_panels
             self.logic.on_state_changed = self._update_character_panels
+            self.logic.on_battle_end = self._on_battle_end
             
             # 绑定输入处理器回调
             self.input_handler.on_grid_click = self.logic.handle_grid_click
@@ -124,12 +135,10 @@ class BattleScreen(BaseScreen):
         # 添加测试角色到阵营
         try:
             import random
-            from ...characters import (Altria, Swordsman, Ranger, Beastmaster, 
-                                      Lancer, Paladin, Ninja, Demon, Priest)
             
-            # 所有可用角色类
-            available_classes = [Altria, Swordsman, Ranger, Beastmaster, 
-                               Lancer, Paladin, Ninja, Demon, Priest]
+            # 使用角色加载器获取所有可用角色类
+            loader = get_character_loader()
+            available_classes = [info.class_type for info in loader.get_all_characters()]
             
             logger.info(f"从{len(available_classes)}个角色类中随机选择")
             
@@ -182,20 +191,28 @@ class BattleScreen(BaseScreen):
         
         # 创建阵营
         for i, faction_data in enumerate(factions_data):
-            faction_id = i + 1
+            faction_id = faction_data.get('id', i + 1)
             faction_name = faction_data.get('name', f'阵营{faction_id}')
-            # 所有阵营都由玩家控制
-            is_player = True
+            # 从配置读取是否由玩家控制
+            is_player = faction_data.get('is_player', True)
             
             faction = Faction(faction_name, faction_id, is_player_controlled=is_player)
             
+            # 如果不是玩家控制，添加AI
+            if not is_player:
+                from ...ai import SimpleAI
+                ai = SimpleAI(faction, name="SimpleAI")
+                faction.set_ai(ai)
+                logger.info(f"  为阵营 {faction_name} 设置AI控制")
+            
             # 设置敌对阵营（除了自己以外的所有阵营）
-            for j in range(len(factions_data)):
-                if j != i:
-                    faction.enemy_factions.append(j + 1)
+            for j, other_faction_data in enumerate(factions_data):
+                other_id = other_faction_data.get('id', j + 1)
+                if other_id != faction_id:
+                    faction.enemy_factions.append(other_id)
             
             self.game.add_faction(faction)
-            logger.info(f"创建阵营: {faction.name}(ID:{faction.id}), 玩家控制:{is_player}, 敌对:{faction.enemy_factions}")
+            logger.info(f"创建阵营: {faction.name}(ID:{faction.id}), 玩家控制:{is_player}, AI控制:{faction.is_ai_controlled()}, 敌对:{faction.enemy_factions}")
             
             # 添加角色
             char_names = faction_data.get('characters', [])
@@ -218,30 +235,24 @@ class BattleScreen(BaseScreen):
     def _create_character_by_name(self, char_name: str) -> Optional[Character]:
         """根据角色名创建角色实例"""
         try:
-            # 导入所有可用角色
-            from ...characters import Altria
-            from ...characters import Swordsman, Ranger, Beastmaster, Lancer
-            from ...characters import Paladin, Ninja, Demon, Priest
+            loader = get_character_loader()
             
-            # 角色名称映射
-            character_map = {
-                "阿尔托莉雅·潘德拉贡": Altria,
-                "剑士": Swordsman,
-                "游侠": Ranger,
-                "驯兽师": Beastmaster,
-                "枪兵": Lancer,
-                "圣骑士": Paladin,
-                "忍者": Ninja,
-                "恶魔": Demon,
-                "牧师": Priest
-            }
+            # 尝试通过名称查找角色
+            for info in loader.get_all_characters():
+                # 创建临时实例查看名称
+                try:
+                    temp_char = info.class_type()
+                    if temp_char.name == char_name:
+                        # 找到匹配，返回新实例
+                        return info.class_type()
+                except:
+                    # 如果创建失败，尝试通过类名匹配
+                    if info.name.lower() == char_name.lower():
+                        return info.class_type()
             
-            char_class = character_map.get(char_name)
-            if char_class:
-                return char_class()
-            else:
-                logger.warning(f"未找到角色类: {char_name}")
-                return None
+            logger.warning(f"未找到角色: {char_name}")
+            return None
+            
         except Exception as e:
             logger.error(f"创建角色失败 {char_name}: {e}", exc_info=True)
             return None
@@ -337,6 +348,9 @@ class BattleScreen(BaseScreen):
             manager=self.ui_manager,
             container=control_panel
         )
+        
+        # AI提示面板（初始隐藏）
+        self._build_ai_notification_panel()
     
     def _screen_to_grid(self, screen_x: int, screen_y: int) -> Optional[Tuple[int, int]]:
         """将屏幕坐标转换为地图格子坐标"""
@@ -361,11 +375,104 @@ class BattleScreen(BaseScreen):
         
         return (grid_x, grid_y)
     
+    def _build_ai_notification_panel(self) -> None:
+        """构建AI提示面板"""
+        width, height = self.screen_size
+        
+        # 居中半透明面板
+        panel_width = 400
+        panel_height = 150
+        panel_x = (width - panel_width) // 2
+        panel_y = (height - panel_height) // 2
+        
+        panel_rect = pygame.Rect(panel_x, panel_y, panel_width, panel_height)
+        self.ai_notification_panel = UIPanel(
+            panel_rect,
+            manager=self.ui_manager
+        )
+        self.ai_notification_panel.hide()  # 初始隐藏
+        
+        # AI提示文字
+        label_rect = pygame.Rect(20, 50, panel_width - 40, 50)
+        self.ai_notification_label = UILabel(
+            label_rect,
+            "AI回合...",
+            manager=self.ui_manager,
+            container=self.ai_notification_panel
+        )
+    
+    def _show_ai_notification(self, faction_name: str, ai_name: str) -> None:
+        """显示AI提示"""
+        if self.ai_notification_panel and self.ai_notification_label:
+            notification_text = f"{ai_name} 正在控制 {faction_name}"
+            self.ai_notification_label.set_text(notification_text)
+            self.ai_notification_panel.show()
+            self.ai_active = True
+            logger.info(f"显示AI提示: {notification_text}")
+    
+    def _hide_ai_notification(self) -> None:
+        """隐藏AI提示"""
+        if self.ai_notification_panel:
+            self.ai_notification_panel.hide()
+            self.ai_active = False
+            logger.info("隐藏AI提示")
+    
     def _on_end_turn(self) -> None:
         """结束回合回调"""
+        if self.battle_ended:
+            logger.info("战斗已结束，忽略回合结束请求")
+            return
+            
         if self.logic:
             self.logic.end_turn()
             self._update_character_panels()
+    
+    def _on_battle_end(self, battle_result: BattleResult) -> None:
+        """
+        战斗结束回调
+        
+        Args:
+            battle_result: 战斗结果
+        """
+        logger.info(f"战斗结束: {battle_result.value}")
+        self.battle_ended = True
+        self.battle_result = battle_result
+        
+        # 隐藏AI提示（如果有）
+        if self.ai_notification_panel:
+            self.ai_notification_panel.hide()
+            self.ai_active = False
+        
+        # 根据战斗结果显示不同的消息
+        if battle_result == BattleResult.WIN:
+            title = "胜利！"
+            message = "恭喜你赢得了战斗！"
+        elif battle_result == BattleResult.LOSE:
+            title = "失败"
+            message = "你输掉了这场战斗。"
+        elif battle_result == BattleResult.DRAW:
+            title = "平局"
+            message = "战斗以平局结束。"
+        else:
+            title = "战斗结束"
+            message = f"战斗结果: {battle_result.value}"
+        
+        # 显示确认对话框
+        from pygame_gui.windows import UIConfirmationDialog
+        
+        dialog_rect = pygame.Rect(0, 0, 400, 200)
+        dialog_rect.center = (self.screen_size[0] // 2, self.screen_size[1] // 2)
+        
+        UIConfirmationDialog(
+            rect=dialog_rect,
+            manager=self.ui_manager,
+            window_title=title,
+            action_long_desc=message,
+            action_short_name='OK',
+            blocking=True
+        )
+        
+        logger.info(f"显示战斗结束弹窗: {title} - {message}")
     
     def _on_quit_battle(self) -> None:
         """退出战斗回调"""
@@ -448,6 +555,14 @@ class BattleScreen(BaseScreen):
     
     def handle_event(self, event: pygame.event.Event) -> None:
         """处理事件 - 委托给输入处理器"""
+        # 处理确认对话框关闭事件
+        if event.type == pygame_gui.UI_CONFIRMATION_DIALOG_CONFIRMED:
+            # 弹窗确认后返回主菜单
+            if self.battle_ended:
+                logger.info("战斗结束对话框确认，返回主菜单")
+                self.switch_to_screen('main_menu')
+                return
+        
         if self.input_handler:
             self.input_handler.handle_event(
                 event, 
@@ -492,12 +607,72 @@ class BattleScreen(BaseScreen):
         if not self.game or not self.logic:
             return
         
+        # 如果游戏已结束，不再执行AI和更新
+        if self.battle_ended:
+            return
+        
+        # 检查当前阵营是否由AI控制
+        current_faction = self.game.get_current_faction()
+        if current_faction and current_faction.is_ai_controlled() and not self.ai_active:
+            # AI回合开始
+            self.ai_active = True
+            
+            # 显示AI提示
+            ai_name = current_faction.ai.name if current_faction.ai else "AI"
+            self._show_ai_notification(current_faction.name, ai_name)
+            
+            # 简单延迟，让玩家看到提示
+            pygame.time.wait(500)
+            
+            # 开始AI阵营回合（初始化回合状态）
+            self.game.start_faction_turn(current_faction)
+            
+            # 执行AI回合
+            actions = self.game.execute_ai_turn(current_faction)
+            logger.info(f"AI执行了 {len(actions)} 个行动")
+            
+            # 延迟后切换阵营
+            pygame.time.wait(500)
+            self._hide_ai_notification()
+            self.ai_active = False
+            
+            # 结束AI阵营回合（会自动检查胜利条件）
+            battle_result = self.game.end_faction_turn(current_faction)
+            if battle_result != BattleResult.CONTINUE:
+                logger.info(f"AI回合后战斗结束: {battle_result.value}")
+                self._on_battle_end(battle_result)
+                return
+            
+            # 切换到下一个阵营
+            self.game.next_faction()
+            self._update_character_panels()
+        
+        # 如果不是AI回合，确保AI标志复位
+        if not current_faction or not current_faction.is_ai_controlled():
+            if self.ai_active:
+                self._hide_ai_notification()
+                self.ai_active = False
+        
+        # 驱动角色动画
+        try:
+            for character in list(self.game.character_positions.keys()):
+                if hasattr(character, 'update_animation'):
+                    character.update_animation(time_delta)
+        except Exception:
+            pass
+
+        # 驱动伤害显示动画
+        try:
+            from ...base.damage_display import get_damage_display_manager
+            get_damage_display_manager().update(time_delta)
+        except Exception:
+            pass
+
         # 更新回合显示
         turn_text = f"{tr('turn')}: {self.game.current_turn}"
         self.turn_label.set_text(turn_text)
         
         # 更新当前阵营显示
-        current_faction = self.logic.game.get_current_faction()
         if current_faction:
             faction_text = f"{tr('current_faction')}: {current_faction.name}"
             self.faction_label.set_text(faction_text)

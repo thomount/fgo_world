@@ -3,8 +3,11 @@
 """
 
 from typing import Dict, List, Optional, TYPE_CHECKING
+import pygame
 from .enums import Rarity, BuffTiming
 from .buff import Buff, StatsBuff
+from .avatar import get_avatar_manager
+from .animation import AnimationController, AnimationType
 
 if TYPE_CHECKING:
     from .skill import Skill, BasicAttack, ActiveSkill, PassiveSkill
@@ -78,6 +81,18 @@ class Character:
         
         # 所属阵营（战斗时设置）
         self.faction = None
+        
+        # 头像和动画系统
+        self.avatar_manager = get_avatar_manager()
+        self.avatar: Optional[pygame.Surface] = None  # 缓存的头像
+        self.avatar_skin = "default"  # 当前皮肤
+        self.animation_controller = AnimationController(self.id)
+        
+        # 加载头像（如果存在）
+        self._load_avatar()
+        
+        # 设置默认动画为站立
+        self.animation_controller.play(AnimationType.STAND)
         
         # 召唤物相关
         self.is_summon = False              # 是否为召唤物
@@ -281,10 +296,17 @@ class Character:
         self.ascension_level = max(0, min(10, level))
         
         # 这里是通用规则，子类可以重写以实现特殊强化
+        # 先重置训练加成
+        self.training_stats = {
+            'HP': 0,
+            'ATK': 0,
+            'DEF': 0,
+            'SPD': 0,
+            'RNG': 0,
+        }
         # 每级+5 HP
         self.training_stats['HP'] = self.ascension_level * 5
-        
-        # 特定等级提升其他属性
+        # 分段阈值加成
         if self.ascension_level >= 3:
             self.training_stats['ATK'] += 1
         if self.ascension_level >= 6:
@@ -293,6 +315,71 @@ class Character:
             self.training_stats['ATK'] += 1
         if self.ascension_level >= 10:
             self.training_stats['SPD'] += 1
+    
+    # ===== 头像和动画系统 =====
+    
+    def _load_avatar(self) -> None:
+        """从资源管理器加载头像"""
+        self.avatar = self.avatar_manager.get_avatar(
+            self.id,
+            skin=self.avatar_skin,
+            size=(80, 80)  # 默认大小
+        )
+    
+    def get_avatar(self, size: Optional[tuple] = None) -> Optional[pygame.Surface]:
+        """
+        获取头像
+        
+        Args:
+            size: 目标尺寸 (width, height)
+        
+        Returns:
+            pygame.Surface 或 None
+        """
+        if size is None:
+            return self.avatar
+        
+        return self.avatar_manager.get_avatar(
+            self.id,
+            skin=self.avatar_skin,
+            size=size
+        )
+    
+    def set_avatar_skin(self, skin: str) -> None:
+        """
+        切换头像皮肤
+        
+        Args:
+            skin: 皮肤名称
+        """
+        self.avatar_skin = skin
+        self._load_avatar()
+    
+    def play_animation(self, animation_type: AnimationType, force: bool = False) -> bool:
+        """
+        播放动画
+        
+        Args:
+            animation_type: 动画类型
+            force: 是否强制中断当前动画
+        
+        Returns:
+            是否成功播放
+        """
+        return self.animation_controller.play(animation_type, force=force)
+    
+    def update_animation(self, dt: float) -> None:
+        """
+        更新角色动画
+        
+        Args:
+            dt: 时间增量（秒）
+        """
+        self.animation_controller.update(dt)
+    
+    def get_animation_frame(self) -> Optional[pygame.Surface]:
+        """获取当前动画帧图像"""
+        return self.animation_controller.get_current_frame()
     
     def __repr__(self) -> str:
         return f"<Character {self.name} ({self.id}) HP:{self.current_hp}/{self.get_max_hp()}>"

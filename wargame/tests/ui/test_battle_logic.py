@@ -6,7 +6,12 @@ import unittest
 from wargame.ui.battle_logic import BattleLogicController
 from wargame.engine.game import Game, Faction
 from wargame.map.battle_map import BattleMap
-from wargame.characters import Altria, Swordsman
+from wargame.characters import get_character_loader
+
+# 获取角色加载器
+loader = get_character_loader()
+Altria = loader.get_character_by_id("001").class_type
+Swordsman = loader.get_character_by_id("006").class_type
 
 
 class TestBattleLogicController(unittest.TestCase):

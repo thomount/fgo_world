@@ -35,6 +35,7 @@ class Faction:
         self.is_player_controlled = is_player_controlled
         self.characters: List[Character] = []
         self.enemy_factions: List[int] = []  # 敌对阵营ID列表
+        self.ai = None  # AI控制器（如果有）
     
     def add_character(self, character: Character) -> None:
         """添加角色到阵营"""
@@ -54,6 +55,14 @@ class Faction:
     def get_alive_characters(self) -> List[Character]:
         """获取存活的角色"""
         return [c for c in self.characters if c.is_alive]
+    
+    def set_ai(self, ai) -> None:
+        """设置阵营AI"""
+        self.ai = ai
+    
+    def is_ai_controlled(self) -> bool:
+        """是否由AI控制"""
+        return self.ai is not None and self.ai.is_active and not self.is_player_controlled
     
     def __repr__(self) -> str:
         return f"<Faction {self.name} ({len(self.get_alive_characters())}/{len(self.characters)} alive)>"
@@ -362,8 +371,15 @@ class Game:
         if move_points is None:
             move_points = int(character.get_stat('SPD'))
         
-        # 获取所有被占用的位置
-        occupied = set(self.character_positions.values())
+        # 获取被占用的位置（只包含敌对阵营的角色）
+        char_faction = self.get_faction(character)
+        occupied = set()
+        for other_char, other_pos in self.character_positions.items():
+            if other_char != character:
+                other_faction = self.get_faction(other_char)
+                # 只有敌对阵营的角色才阻挡移动
+                if char_faction and other_faction and char_faction.is_enemy(other_faction):
+                    occupied.add(other_pos)
         
         return self.battle_map.calculate_move_range(
             pos[0], pos[1], move_points, character, occupied
@@ -392,13 +408,32 @@ class Game:
         if pos is None:
             return None
         
-        # 获取所有被占用的位置
-        occupied = set(self.character_positions.values())
-        occupied.discard(pos)  # 移除起点
+        # 获取被占用的位置（只包含敌对阵营的角色）
+        char_faction = self.get_faction(character)
+        occupied = set()
+        for other_char, other_pos in self.character_positions.items():
+            if other_char != character:
+                other_faction = self.get_faction(other_char)
+                # 只有敌对阵营的角色才阻挡移动
+                if char_faction and other_faction and char_faction.is_enemy(other_faction):
+                    occupied.add(other_pos)
         
-        return self.battle_map.find_path(
+        from ..utils.logger import get_logger
+        logger = get_logger('Game.PathFinding')
+        logger.debug(f"寻路: {character.name} {pos} -> ({target_x}, {target_y}), 阻挡位置数: {len(occupied)}")
+        if occupied:
+            logger.debug(f"  敌方位置: {sorted(list(occupied)[:5])}{'...' if len(occupied) > 5 else ''}")
+        
+        path = self.battle_map.find_path(
             pos[0], pos[1], target_x, target_y, character, occupied
         )
+        
+        if path:
+            logger.debug(f"  找到路径，长度: {len(path)-1}")
+        else:
+            logger.debug(f"  未找到路径")
+        
+        return path
     
     def can_move_to(self, character: Character, x: int, y: int) -> bool:
         """
@@ -411,9 +446,18 @@ class Game:
         Returns:
             是否可以移动
         """
-        # 检查位置是否被占用
-        if self.get_character_at(x, y) is not None:
-            return False
+        # 检查位置是否被敌对阵营占用
+        target_char = self.get_character_at(x, y)
+        if target_char is not None:
+            # 如果目标位置有角色，检查是否为敌对阵营
+            char_faction = self.get_faction(character)
+            target_faction = self.get_faction(target_char)
+            # 只有敌对阵营才阻挡移动（同阵营可以穿过，但不能停在同一格）
+            if char_faction and target_faction and char_faction.is_enemy(target_faction):
+                return False
+            # 同阵营的角色也不能停在同一格
+            if target_char != character:
+                return False
         
         # 检查地形
         if self.battle_map:
@@ -950,12 +994,15 @@ class Game:
             if hasattr(character, 'summons') and character.summons:
                 self.update_summons(character)
     
-    def end_faction_turn(self, faction: Faction) -> None:
+    def end_faction_turn(self, faction: Faction) -> BattleResult:
         """
         结束阵营回合（UI控制模式）
         
         Args:
             faction: 阵营对象
+        
+        Returns:
+            战斗结果（CONTINUE表示继续，其他表示战斗结束）
         """
         # 更新该阵营所有角色的OutTurn类型Buff并触发回合结束事件
         for character in faction.get_alive_characters():
@@ -969,6 +1016,9 @@ class Game:
         
         # 清理当前处理的阵营标记
         self.current_processing_faction = None
+        
+        # 检查胜利条件
+        return self._check_victory()
     
     def next_faction(self) -> Optional[Faction]:
         """
@@ -998,6 +1048,34 @@ class Game:
         if 0 <= self.current_faction_index < len(self.factions):
             return self.factions[self.current_faction_index]
         return None
+    
+    def execute_ai_turn(self, faction: Faction) -> List:
+        """
+        执行AI控制的阵营回合
+        
+        注意：此方法只执行AI决策，不处理回合结束和胜利检查。
+        调用者需要自行调用 end_faction_turn() 来完成回合结束处理。
+        
+        Args:
+            faction: 阵营
+        
+        Returns:
+            执行的行动列表
+        """
+        if not faction.ai or not faction.ai.is_active:
+            return []
+        
+        # 执行AI回合
+        actions = faction.ai.execute_turn(self)
+        
+        return actions
+    
+    def is_current_faction_ai_controlled(self) -> bool:
+        """当前阵营是否由AI控制"""
+        current_faction = self.get_current_faction()
+        if current_faction:
+            return current_faction.is_ai_controlled()
+        return False
     
     def _process_faction_turn(self, faction: Faction) -> None:
         """处理阵营回合（自动模式）"""

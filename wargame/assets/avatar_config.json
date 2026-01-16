@@ -1,0 +1,69 @@
+{
+  "version": "1.0",
+  "description": "角色头像配置文件",
+  "avatars": {
+    "001": {
+      "name": "阿尔托莉雅",
+      "skins": {
+        "default": "avatar_001.png",
+        "summer": "avatar_001_summer.png",
+        "formal": "avatar_001_formal.png",
+        "1": "avatar_001_1.png"
+      }
+    },
+    "006": {
+      "name": "剑士",
+      "skins": {
+        "default": "avatar_006.png"
+      }
+    },
+    "007": {
+      "name": "游侠",
+      "skins": {
+        "default": "avatar_007.png"
+      }
+    },
+    "008": {
+      "name": "驯兽师",
+      "skins": {
+        "default": "avatar_008.png"
+      }
+    },
+    "009": {
+      "name": "枪兵",
+      "skins": {
+        "default": "avatar_009.png"
+      }
+    },
+    "010": {
+      "name": "圣骑士",
+      "skins": {
+        "default": "avatar_010.png"
+      }
+    },
+    "011": {
+      "name": "忍者",
+      "skins": {
+        "default": "avatar_011.png"
+      }
+    },
+    "012": {
+      "name": "恶魔",
+      "skins": {
+        "default": "avatar_012.png"
+      }
+    },
+    "013": {
+      "name": "牧师",
+      "skins": {
+        "default": "avatar_013.png"
+      }
+    },
+    "014": {
+      "name": "新角色",
+      "skins": {
+        "default": "avatar_014.png"
+      }
+    }
+  }
+}

@@ -4,7 +4,7 @@
 
 import pygame
 import pygame_gui
-from pygame_gui.elements import UIPanel, UILabel, UIButton, UIScrollingContainer
+from pygame_gui.elements import UIPanel, UILabel, UIButton, UIScrollingContainer, UIImage
 from typing import Optional
 from ...utils.i18n import tr
 from ...base.character import Character
@@ -37,6 +37,14 @@ class CharacterCardPanel(UIPanel):
         # 头像区域（左侧）
         avatar_rect = pygame.Rect(5, 5, 60, 60)
         self.avatar_panel = UIPanel(avatar_rect, manager=self.ui_manager, container=self)
+        # 显示头像图片
+        try:
+            avatar_surface = self.character.get_avatar(size=(60, 60))
+            if avatar_surface is not None:
+                UIImage(pygame.Rect(0, 0, 60, 60), avatar_surface,
+                        manager=self.ui_manager, container=self.avatar_panel)
+        except Exception:
+            pass
         
         # 名称和等级（右侧）
         name_rect = pygame.Rect(70, 5, self.relative_rect.width - 75, 30)

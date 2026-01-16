@@ -12,6 +12,7 @@ from ...utils.i18n import tr
 from ...utils.logger import get_logger
 from ...engine.game import Faction
 from ...base.character import Character
+from ...characters import get_character_loader
 
 logger = get_logger('UI.CustomBattle')
 
@@ -104,7 +105,7 @@ class CustomBattleScreen(BaseScreen):
         toggle_btn_rect = pygame.Rect(230, btn_y, 140, 40)
         self.toggle_player_btn = UIButton(
             toggle_btn_rect,
-            tr('toggle_player_control'),
+            tr('toggle_control'),
             manager=self.ui_manager,
             container=self.faction_panel
         )
@@ -168,18 +169,17 @@ class CustomBattleScreen(BaseScreen):
     
     def _get_available_character_names(self) -> List[str]:
         """获取可用角色名称列表"""
-        # 这里应该从角色数据库加载，暂时使用示例数据
-        return [
-            "阿尔托莉雅·潘德拉贡",
-            "剑士",
-            "游侠",
-            "驯兽师",
-            "枪兵",
-            "圣骑士",
-            "忍者",
-            "恶魔",
-            "牧师"
-        ]
+        loader = get_character_loader()
+        # 获取所有角色的显示名称（从角色实例的name属性）
+        names = []
+        for info in loader.get_all_characters():
+            # 尝试创建实例获取显示名称，失败则使用类名
+            try:
+                char = info.class_type()
+                names.append(char.name)
+            except:
+                names.append(info.name)
+        return names
     
     def _update_faction_list(self) -> None:
         """更新阵营列表显示"""

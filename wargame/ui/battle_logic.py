@@ -4,7 +4,7 @@
 
 import pygame
 from typing import Optional, Tuple, Set
-from ..engine.game import Game, Faction
+from ..engine.game import Game, Faction, BattleResult
 from ..base.character import Character
 from ..base.skill import ActiveSkill
 from ..base.area import Area, Circle
@@ -35,6 +35,7 @@ class BattleLogicController:
         # UI更新回调
         self.on_character_selected: Optional[callable] = None
         self.on_state_changed: Optional[callable] = None
+        self.on_battle_end: Optional[callable] = None  # 战斗结束回调
     
     def can_control_character(self, character: Character) -> bool:
         """
@@ -48,6 +49,10 @@ class BattleLogicController:
         """
         current_faction = self.game.get_current_faction()
         if not current_faction or not character.faction:
+            return False
+        
+        # 如果当前阵营由AI控制，玩家无法操作
+        if current_faction.is_ai_controlled():
             return False
         
         # 只有当前回合的阵营且是玩家控制的阵营才能操作
@@ -217,31 +222,31 @@ class BattleLogicController:
             if skill.target_type in (TargetType.EnemyInRange, TargetType.AllyInRange):
                 # 需要角色目标
                 if clicked_character:
-                    skill.execute(self.game, clicked_character)
+                    skill.perform(self.game, clicked_character)
                 else:
                     logger.warning(f"技能 {skill.name} 需要角色目标，但点击位置没有角色")
                     return
             elif skill.target_type in (TargetType.TileInRange, TargetType.EmptyTileInRange):
                 # 需要位置目标
-                skill.execute(self.game, grid_pos)
+                skill.perform(self.game, grid_pos)
             elif skill.target_type == TargetType.Direction:
                 # 需要方向目标：根据选中的相邻格子计算方向
                 from ..base.utils import pos_to_direction
                 direction = pos_to_direction(character_pos, grid_pos)
                 if direction is not None:
-                    skill.execute(self.game, direction)
+                    skill.perform(self.game, direction)
                 else:
                     logger.warning(f"无法从位置 {character_pos} 到 {grid_pos} 计算方向")
                     return
             elif skill.target_type == TargetType.Self:
                 # 对自己释放
-                skill.execute(self.game, character)
+                skill.perform(self.game, character)
             else:
                 # 其他类型暂不支持
                 logger.warning(f"技能 {skill.name} 的目标类型 {skill.target_type} 暂不支持")
                 return
             
-            # skill.execute 已经自动更新 current_cooldown 和 has_used_skill 状态
+            # skill.perform 会自动更新 current_cooldown 和 has_used_skill 状态
             
             logger.info(f"技能 {skill.name} 释放成功")
             
@@ -446,11 +451,19 @@ class BattleLogicController:
         logger.info("=" * 60)
         logger.info(f"回合 {self.game.current_turn} 结束")
         
-        # 结束当前阵营回合
+        # 结束当前阵营回合（会自动检查胜利条件）
         current_faction = self.game.get_current_faction()
         if current_faction:
             logger.info(f"阵营 {current_faction.name} 回合结束")
-            self.game.end_faction_turn(current_faction)
+            battle_result = self.game.end_faction_turn(current_faction)
+            
+            # 检查战斗是否结束
+            if battle_result != BattleResult.CONTINUE:
+                logger.info(f"战斗结束: {battle_result.value}")
+                # 触发战斗结束回调
+                if self.on_battle_end:
+                    self.on_battle_end(battle_result)
+                return
         
         # 切换到下一个阵营
         next_faction = self.game.next_faction()

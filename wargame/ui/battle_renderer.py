@@ -7,6 +7,8 @@ from typing import Optional, Tuple, Dict, Set
 from ..engine.game import Game
 from ..base.character import Character
 from ..utils.logger import get_logger
+from .font_manager import get_font_manager
+from ..base.damage_display import get_damage_display_manager
 
 logger = get_logger('UI.BattleRenderer')
 
@@ -36,6 +38,9 @@ class BattleRenderer:
             (147, 112, 219),  # 紫色
             (255, 105, 180),  # 粉色
         ]
+        # UI辅助
+        self.font_manager = get_font_manager()
+        self.damage_display = get_damage_display_manager()
         
     def draw_map(self, screen: pygame.Surface, game: Game,
                  selected_character: Optional[Character],
@@ -88,12 +93,24 @@ class BattleRenderer:
                 pygame.draw.rect(map_surface, (150, 150, 150),
                                (screen_x, screen_y, scaled_grid_size, scaled_grid_size), 1)
         
-        # 绘制范围高亮
+        # 绘制范围高亮（基础高亮）
         self._draw_ranges(map_surface, scaled_grid_size, 
-                         movable_positions, attackable_positions, skill_target_positions)
+                          movable_positions, attackable_positions, skill_target_positions)
+        # 额外：通过DamageDisplayManager绘制自定义高亮（如伤害范围）
+        try:
+            self.damage_display.draw_ranges(map_surface, scaled_grid_size, self.map_offset)
+        except Exception:
+            pass
         
         # 绘制角色
         self._draw_characters(map_surface, game, scaled_grid_size, selected_character)
+        
+        # 绘制浮动伤害数字
+        try:
+            font = self.font_manager.get_font(18)
+            self.damage_display.draw_damage_numbers(map_surface, font)
+        except Exception:
+            pass
         
         # 将地图表面绘制到主屏幕
         screen.blit(map_surface, self.map_rect.topleft)
@@ -147,15 +164,36 @@ class BattleRenderer:
             else:
                 color = (128, 128, 128)
             
-            # 绘制角色圆形
-            center_x = screen_x + grid_size // 2
-            center_y = screen_y + grid_size // 2
-            radius = min(grid_size // 3, 20)
-            pygame.draw.circle(surface, color, (center_x, center_y), radius)
+            # 优先绘制动画帧或头像
+            frame = None
+            try:
+                frame = character.get_animation_frame()
+            except Exception:
+                frame = None
+            if frame is None:
+                try:
+                    frame = character.get_avatar(size=(grid_size, grid_size))
+                except Exception:
+                    frame = None
+            if frame is not None:
+                # 居中绘制
+                img = frame
+                img_rect = img.get_rect()
+                draw_x = screen_x + (grid_size - img_rect.width) // 2
+                draw_y = screen_y + (grid_size - img_rect.height) // 2
+                surface.blit(img, (draw_x, draw_y))
+            else:
+                # 回退：绘制角色圆形
+                center_x = screen_x + grid_size // 2
+                center_y = screen_y + grid_size // 2
+                radius = min(grid_size // 3, 20)
+                pygame.draw.circle(surface, color, (center_x, center_y), radius)
             
             # 选中角色高亮
             if character == selected_character:
-                pygame.draw.circle(surface, (255, 255, 0), (center_x, center_y), radius + 3, 3)
+                # 选中高亮（使用黄色边框或描边）
+                pygame.draw.rect(surface, (255, 255, 0),
+                                 (screen_x, screen_y, grid_size, grid_size), 2)
             
             # 绘制血条
             hp_ratio = character.current_hp / character.get_max_hp()

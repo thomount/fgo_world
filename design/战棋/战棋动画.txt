@@ -1,0 +1,41 @@
+【英灵头像系统设计】
+1. 头像资源管理
+	- 资源目录：wargame/assets/avatars/
+	- 每个英灵角色对应一个头像图片文件，命名规则如：avatar_<角色ID>.png
+	- 支持多语言/皮肤切换，可扩展为avatar_<角色ID>_<皮肤>.png
+
+2. 头像加载与缓存
+	- 在角色初始化时加载头像资源，使用统一的AvatarManager类进行管理。
+	- 支持预加载和内存缓存，减少重复IO。
+	- 提供get_avatar(character_id, skin=None)接口。
+
+3. 头像显示
+	- UI层通过AvatarManager获取头像资源，渲染于角色面板、战斗界面、队伍列表等。
+
+【动画系统设计】
+1. 动画资源管理
+	- 资源目录：wargame/assets/animations/
+	- 每个角色拥有独立动画文件夹，如animations/<角色ID>/，包含stand, move, attack, skill, hurt, die等动画。
+	- 支持帧动画（图片序列）、特效动画（如粒子特效）。
+	- 若角色未配置专属动画，则自动采用通用动画资源（如animations/common/目录下的stand, move, attack等）。
+	- AnimationController在查找动画资源时，优先角色专属动画，若不存在则回退至通用动画。
+
+2. 动画控制器
+	- 设计AnimationController类，负责角色动画状态切换与播放。
+	- 提供play(animation_type)、stop()、set_state(state)等接口。
+	- 支持动画事件回调（如攻击帧触发伤害）。
+
+3. 动画与角色逻辑绑定
+	- 角色对象持有AnimationController实例，根据角色状态自动切换动画。
+	- 战斗系统与动画系统解耦，通过事件驱动或状态机同步。
+
+4. UI与动画集成
+	- UI层可调用动画系统展示角色动态效果，如技能释放、受击反馈。
+	- 支持动画预览、暂停、加速、跳过等功能。
+
+【代码架构建议】
+1. 资源管理模块：AvatarManager、AnimationManager，统一管理资源加载、缓存、释放。
+2. 角色模块：Character类扩展avatar/animation属性，集成控制器。
+3. UI模块：角色面板、战斗界面等通过接口获取头像与动画资源。
+4. 事件系统：动画与战斗逻辑通过事件/回调解耦。
+5. 扩展性：支持新角色、皮肤、动画类型的快速接入。
